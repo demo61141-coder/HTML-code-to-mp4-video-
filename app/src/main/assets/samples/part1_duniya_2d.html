@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Part 1 (00:00 - 01:00)</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center}
+  canvas{width:100vw;height:56.25vw;max-height:100vh;max-width:177.78vh;display:block;background:#000}
+  #playBtn{
+    position:fixed;z-index:10;width:92px;height:92px;border-radius:50%;
+    border:3px solid rgba(255,255,255,0.85);background:rgba(215,24,32,0.92);
+    color:#fff;font-size:36px;cursor:pointer;display:flex;align-items:center;justify-content:center;
+    padding-left:6px;box-shadow:0 0 36px rgba(215,24,32,0.7);transition:transform .15s;
+  }
+  #playBtn:active{transform:scale(0.92)}
+</style>
+</head>
+<body>
+<button id="playBtn" aria-label="Play">▶</button>
+<canvas id="c" width="1280" height="720"></canvas>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const playBtn = document.getElementById('playBtn');
+  const W = 1280, H = 720, DURATION = 60.0;
+
+  // =========================================================================
+  // CAST BIBLE (LOCKED FOR ALL PARTS)
+  // =========================================================================
+  const CAST = {
+    BOSS: {
+      id:'BOSS', skin:'#d69b74', skinShade:'#b0734d', hair:'#17171a',
+      hairStyle:'slickedBack', beard:false, mustache:false, ageLines:true,
+      jacket:'#d8cfc4', shirt:'#e8e0d5', shawl:'#b8a99a', shawlShade:'#8e7e6f',
+      watchGold:true, build:{w:1.08, h:1.0}
+    },
+    HENCHMAN: {
+      id:'HENCHMAN', skin:'#c48a64', skinShade:'#986240', hair:'#111',
+      mask:true, jacket:'#121419', shirt:'#0b0d11', build:{w:1.02, h:1.0}
+    },
+    CAPTIVE: {
+      id:'CAPTIVE', skin:'#d39670', skinShade:'#a86d49', hair:'#121215',
+      hairStyle:'messyLong', beard:true, mustache:true,
+      jacket:'#e6e8ec', shirt:'#e6e8ec', build:{w:0.96, h:1.0}
+    },
+    INFORMANT: {
+      id:'INFORMANT', skin:'#dfa783', skinShade:'#b9805d', hair:'#231c18',
+      hairStyle:'receding', beard:false, mustache:false,
+      jacket:'#273647', vest:'#175c43', shirt:'#223142', build:{w:1.05, h:0.98}
+    },
+    ASSOC: {
+      id:'ASSOC', skin:'#cf916a', skinShade:'#a36844', hair:'#1a1a1f',
+      hairStyle:'shortSide', beard:false, mustache:true, ageLines:true,
+      jacket:'#f0f2f5', shirt:'#15171c', build:{w:1.04, h:1.0}
+    },
+    GUARD: {
+      id:'GUARD', skin:'#c88e69', skinShade:'#9e6745', hair:'#16161a',
+      hairStyle:'short', beard:true, mustache:true,
+      jacket:'#181a20', shirt:'#12141a', build:{w:1.06, h:1.03}
+    },
+    HERO: {
+      id:'HERO', skin:'#e0aa84', skinShade:'#ba815c', hair:'#131317',
+      hairStyle:'heroSweep', beard:true, mustache:true,
+      jacket:'#a97742', jacketShade:'#82572b', shirt:'#f4f6f8',
+      bagStrap:true, ringSilver:true, build:{w:0.98, h:1.02}
+    },
+    OFFICER: {
+      id:'OFFICER', skin:'#d5a281', skinShade:'#b07d5c', hair:'#17171b',
+      hairStyle:'short', beard:false, mustache:false,
+      beret:true, tie:true, epaulets:true,
+      jacket:'#b2c4d6', jacketShade:'#8da2b8', shirt:'#b2c4d6', build:{w:0.97, h:0.99}
+    }
+  };
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, p) => a + (b - a) * clamp(p, 0, 1);
+  const easeOut = p => 1 - Math.pow(1 - clamp(p, 0, 1), 3);
+  const easeInOut = p => { p = clamp(p, 0, 1); return p < 0.5 ? 2*p*p : 1 - Math.pow(-2*p+2, 2)/2; };
+
+  function drawVignette(a = 0.42) {
+    const g = ctx.createRadialGradient(W/2, H/2, H*0.33, W/2, H/2, W*0.66);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, `rgba(0,0,0,${a})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // =========================================================================
+  // VECTOR CHARACTER RENDERER (USES CAST ONLY)
+  // =========================================================================
+  function drawChar(x, y, scale, c, opts = {}) {
+    const {
+      t = 0, facing = 1, talking = false, emotion = 'neutral',
+      phone = false, phoneSide = 1, headTurn = 0, headTilt = 0,
+      armL = 0, armR = 0, walk = 0, kneeling = false,
+      lookX = 0, lookY = 0, holdGun = false, holdNotebook = false,
+      bagStrapOverride = null
+    } = opts;
+
+    const bw = c.build ? c.build.w : 1;
+    const bh = c.build ? c.build.h : 1;
+    const showStrap = bagStrapOverride !== null ? bagStrapOverride : !!c.bagStrap;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale * facing * bw, scale * bh);
+
+    const breathe = Math.sin(t * 2.7 + x * 0.01) * 2.4;
+    const walkBob = walk ? Math.abs(Math.sin(t * 9.5)) * 7 : 0;
+    ctx.translate(0, -walkBob);
+
+    // Back hair layer
+    if (!c.mask && (c.hairStyle === 'heroSweep' || c.hairStyle === 'messyLong')) {
+      ctx.save();
+      ctx.translate(headTurn * 9, -124 + breathe);
+      ctx.rotate(headTilt);
+      ctx.fillStyle = c.hair;
+      ctx.beginPath();
+      if (c.hairStyle === 'heroSweep') {
+        ctx.moveTo(-48, -28); ctx.quadraticCurveTo(-58, 20, -44, 54);
+        ctx.lineTo(44, 48); ctx.quadraticCurveTo(54, 12, 44, -28);
+      } else {
+        ctx.moveTo(-54, -22); ctx.quadraticCurveTo(-68, 28, -50, 66);
+        ctx.lineTo(50, 62); ctx.quadraticCurveTo(64, 24, 50, -24);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+
+    // Legs
+    if (!kneeling) {
+      const sw = walk ? Math.sin(t * 9.5) * 18 : 0;
+      ctx.fillStyle = '#181c24'; ctx.strokeStyle = '#0a0c10'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(-42 + sw*0.35, 118, 36, 150, 14); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(6 - sw*0.35, 118, 36, 150, 14); ctx.fill(); ctx.stroke();
+    }
+
+    // Torso
+    ctx.save();
+    ctx.translate(0, breathe);
+
+    ctx.fillStyle = c.jacket;
+    ctx.strokeStyle = '#121215'; ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(-72, 18); ctx.quadraticCurveTo(-82, 76, -66, 146);
+    ctx.lineTo(66, 146); ctx.quadraticCurveTo(82, 76, 72, 18);
+    ctx.quadraticCurveTo(44, -14, 0, -14); ctx.quadraticCurveTo(-44, -14, -72, 18);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Cel shading on torso
+    ctx.fillStyle = 'rgba(0,0,0,0.15)';
+    ctx.beginPath();
+    ctx.moveTo(-72, 18); ctx.quadraticCurveTo(-82, 76, -66, 146);
+    ctx.lineTo(-20, 146); ctx.quadraticCurveTo(-32, 72, -24, -10);
+    ctx.closePath(); ctx.fill();
+
+    // Inner Shirt & Collar
+    if (!c.mask && !c.shawl) {
+      ctx.fillStyle = c.shirt;
+      ctx.beginPath();
+      ctx.moveTo(-26, -12); ctx.lineTo(26, -12); ctx.lineTo(0, 72); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#222'; ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-26, -12); ctx.lineTo(-34, 18); ctx.lineTo(-8, 24);
+      ctx.moveTo(26, -12); ctx.lineTo(34, 18); ctx.lineTo(8, 24);
+      ctx.stroke();
+
+      // Blazer Lapels
+      if (c.jacketShade && !c.epaulets) {
+        ctx.fillStyle = c.jacketShade;
+        ctx.beginPath(); ctx.moveTo(-28,-10); ctx.lineTo(-47,22); ctx.lineTo(-10,76); ctx.lineTo(-22,12); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(28,-10); ctx.lineTo(47,22); ctx.lineTo(10,76); ctx.lineTo(22,12); ctx.closePath(); ctx.fill();
+      }
+    }
+
+    // Informant's Green Vest
+    if (c.vest) {
+      ctx.fillStyle = c.vest; ctx.strokeStyle = '#0d3a29'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-58, 2); ctx.lineTo(-22, -12); ctx.lineTo(0, 32);
+      ctx.lineTo(22, -12); ctx.lineTo(58, 2); ctx.lineTo(56, 144); ctx.lineTo(-56, 144);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#0a291d';
+      [52, 82, 112].forEach(by => { ctx.beginPath(); ctx.arc(0, by, 4, 0, Math.PI*2); ctx.fill(); });
+    }
+
+    // Officer Uniform Details
+    if (c.epaulets) {
+      ctx.fillStyle = '#172240';
+      ctx.beginPath(); ctx.moveTo(-8,4); ctx.lineTo(8,4); ctx.lineTo(12,106); ctx.lineTo(0,122); ctx.lineTo(-12,106); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#dfe6ee'; ctx.lineWidth = 2;
+      ctx.fillRect(-66, -12, 34, 14); ctx.strokeRect(-66, -12, 34, 14);
+      ctx.fillRect(32, -12, 34, 14); ctx.strokeRect(32, -12, 34, 14);
+      // Nameplate & Gold Shield Badge
+      ctx.fillStyle = '#141c33'; ctx.fillRect(-52, 42, 36, 11);
+      ctx.fillStyle = '#fff'; ctx.fillRect(-48, 46, 28, 3);
+      ctx.fillStyle = '#d4af37'; ctx.beginPath(); ctx.arc(36, 48, 9, 0, Math.PI*2); ctx.fill();
+      // Malaysia Flag Patch
+      ctx.fillStyle = '#cc181e'; ctx.fillRect(58, 34, 18, 12);
+      ctx.fillStyle = '#fff'; ctx.fillRect(58, 38, 18, 2); ctx.fillRect(58, 42, 18, 2);
+      ctx.fillStyle = '#010066'; ctx.fillRect(58, 34, 9, 6);
+    }
+
+    // Boss's Draped Shawl
+    if (c.shawl) {
+      ctx.fillStyle = c.shawl; ctx.strokeStyle = '#5e5043'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-84, 20); ctx.quadraticCurveTo(-50, -24, 0, -16);
+      ctx.quadraticCurveTo(56, -22, 86, 24); ctx.quadraticCurveTo(90, 96, 74, 146);
+      ctx.lineTo(-78, 146); ctx.quadraticCurveTo(-92, 92, -84, 20);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = c.shawlShade; ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-60, 12); ctx.quadraticCurveTo(-18, 50, 44, 38);
+      ctx.moveTo(-68, 50); ctx.quadraticCurveTo(-10, 88, 64, 68);
+      ctx.moveTo(-54, 94); ctx.quadraticCurveTo(10, 126, 70, 104);
+      ctx.stroke();
+    }
+
+    // Hero Backpack Strap
+    if (showStrap) {
+      ctx.fillStyle = '#1b1d22';
+      ctx.beginPath(); ctx.moveTo(36, -12); ctx.lineTo(54, -4); ctx.lineTo(62, 144); ctx.lineTo(42, 144); ctx.closePath(); ctx.fill();
+    }
+
+    // Arms
+    function drawArm(side, angle, hasPhone) {
+      ctx.save();
+      ctx.translate(side * 66, 22);
+      if (hasPhone) {
+        ctx.scale(side, 1);
+        ctx.fillStyle = c.shawl ? c.shawl : c.jacket;
+        ctx.strokeStyle = '#141414'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(-12,0); ctx.lineTo(26,34); ctx.lineTo(40,16); ctx.lineTo(10,-14); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(26,30); ctx.lineTo(-10,-96); ctx.lineTo(-32,-88); ctx.lineTo(6,36); ctx.closePath(); ctx.fill(); ctx.stroke();
+        if (c.watchGold) { ctx.fillStyle = '#d4af37'; ctx.fillRect(-28, -88, 22, 9); }
+        // Smartphone
+        ctx.fillStyle = '#101218'; ctx.strokeStyle = '#4a4e57'; ctx.lineWidth = 2;
+        ctx.save(); ctx.translate(-22, -108); ctx.rotate(-0.2);
+        ctx.beginPath(); ctx.roundRect(-10, -28, 20, 56, 4); ctx.fill(); ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = c.mask ? '#1a1c22' : c.skin;
+        ctx.beginPath(); ctx.ellipse(-18, -98, 15, 12, -0.2, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      } else {
+        ctx.rotate(angle);
+        ctx.fillStyle = c.shawl ? c.shawl : c.jacket;
+        ctx.strokeStyle = '#141414'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(-16, 0, 32, 108, 14); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = c.mask ? '#181a20' : c.skin;
+        ctx.beginPath(); ctx.ellipse(0, 112, 13, 11, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    drawArm(-1, armL, phone && phoneSide === -1);
+    drawArm(1, armR, phone && phoneSide === 1);
+
+    // Optional Shotgun for Guard
+    if (holdGun) {
+      ctx.save();
+      ctx.translate(10, 62); ctx.rotate(-0.18);
+      ctx.fillStyle = '#24272e'; ctx.strokeStyle = '#090a0d'; ctx.lineWidth = 2.5;
+      ctx.fillRect(-35, -6, 165, 11); ctx.strokeRect(-35, -6, 165, 11);
+      ctx.fillStyle = '#5c3a21';
+      ctx.beginPath(); ctx.moveTo(-35,-6); ctx.lineTo(-78,12); ctx.lineTo(-72,26); ctx.lineTo(-22,6); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+
+    // Optional Notebook for Officer
+    if (holdNotebook) {
+      ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+      ctx.fillRect(-26, 98, 54, 38); ctx.strokeRect(-26, 98, 54, 38);
+      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(-20, 104, 42, 4);
+    }
+
+    // Neck
+    ctx.fillStyle = c.mask ? '#15171c' : c.skin;
+    ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.roundRect(-21, -46, 42, 42, 8); ctx.fill(); ctx.stroke();
+    if (!c.mask) {
+      ctx.fillStyle = c.skinShade;
+      ctx.beginPath(); ctx.ellipse(0, -34, 21, 14, 0, 0, Math.PI); ctx.fill();
+    }
+
+    // Head Group
+    ctx.save();
+    ctx.translate(headTurn * 10, -102);
+    ctx.rotate(headTilt);
+
+    if (c.mask) {
+      ctx.fillStyle = '#12141a'; ctx.strokeStyle = '#06070a'; ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(-48, 36); ctx.quadraticCurveTo(-56, -20, -40, -60);
+      ctx.quadraticCurveTo(0, -82, 40, -60); ctx.quadraticCurveTo(56, -20, 48, 36);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(180,210,255,0.2)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(0, -20, 44, -Math.PI*0.75, -Math.PI*0.15); ctx.stroke();
+      ctx.restore(); ctx.restore(); ctx.restore();
+      return;
+    }
+
+    // Ears
+    ctx.fillStyle = c.skin; ctx.strokeStyle = '#2b1d14'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.ellipse(-44, 4, 9, 16, -0.1, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(44, 4, 9, 16, 0.1, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+
+    // Face contour
+    ctx.fillStyle = c.skin;
+    ctx.beginPath();
+    ctx.moveTo(-44, -18); ctx.quadraticCurveTo(-45, 22, -32, 44);
+    ctx.quadraticCurveTo(0, 66, 32, 44); ctx.quadraticCurveTo(45, 22, 44, -18);
+    ctx.quadraticCurveTo(44, -62, 0, -62); ctx.quadraticCurveTo(-44, -62, -44, -18);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Cheek/Jaw Cel Shading
+    ctx.fillStyle = c.skinShade; ctx.globalAlpha = 0.34;
+    ctx.beginPath();
+    ctx.moveTo(-44, -12); ctx.quadraticCurveTo(-44, 24, -30, 44);
+    ctx.quadraticCurveTo(0, 64, 18, 52); ctx.quadraticCurveTo(-18, 48, -28, 22);
+    ctx.quadraticCurveTo(-34, 0, -32, -20); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Beard & Mustache
+    if (c.beard) {
+      ctx.fillStyle = 'rgba(20,18,18,0.88)';
+      ctx.beginPath();
+      ctx.moveTo(-39, 14); ctx.quadraticCurveTo(-37, 45, 0, 59);
+      ctx.quadraticCurveTo(37, 45, 39, 14); ctx.quadraticCurveTo(28, 36, 0, 44);
+      ctx.quadraticCurveTo(-28, 36, -39, 14); ctx.closePath(); ctx.fill();
+    }
+    if (c.mustache) {
+      ctx.fillStyle = 'rgba(20,18,18,0.9)';
+      ctx.beginPath();
+      ctx.moveTo(-20, 25); ctx.quadraticCurveTo(0, 17, 20, 25);
+      ctx.quadraticCurveTo(10, 30, 0, 26); ctx.quadraticCurveTo(-10, 30, -20, 25);
+      ctx.fill();
+    }
+
+    // Age Lines
+    if (c.ageLines) {
+      ctx.strokeStyle = 'rgba(90,48,25,0.45)'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-18, -32); ctx.lineTo(18, -32);
+      ctx.moveTo(-22, 16); ctx.quadraticCurveTo(-26, 26, -18, 34);
+      ctx.moveTo(22, 16); ctx.quadraticCurveTo(26, 26, 18, 34);
+      ctx.stroke();
+    }
+
+    // Eyes with Blink & Pupil Tracking
+    const blink = (Math.sin(t * 1.45 + x * 0.013) > 0.965) ? 0.12 : 1;
+    [-17, 17].forEach(ex => {
+      ctx.save();
+      ctx.translate(ex + headTurn * 4, -6);
+      ctx.scale(1, blink);
+      ctx.fillStyle = '#f8f9fa'; ctx.strokeStyle = '#1b1410'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(0, 0, 10.5, 6.5, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#20140e';
+      ctx.beginPath(); ctx.arc(lookX * 3.5, lookY * 2, 4.6, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(lookX * 3.5 - 1.6, lookY * 2 - 1.6, 1.7, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = '#111'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 1, 11, Math.PI*1.12, Math.PI*1.88); ctx.stroke();
+      ctx.restore();
+    });
+
+    // Eyebrows
+    ctx.strokeStyle = c.hair; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
+    const bTilt = emotion === 'angry' ? 6 : emotion === 'focused' ? 3.5 : emotion === 'worried' ? -4.5 : 0;
+    ctx.beginPath();
+    ctx.moveTo(-29 + headTurn*4, -19 - bTilt*0.5); ctx.lineTo(-7 + headTurn*4, -19 + bTilt);
+    ctx.moveTo(7 + headTurn*4, -19 + bTilt); ctx.lineTo(29 + headTurn*4, -19 - bTilt*0.5);
+    ctx.stroke();
+
+    // Nose
+    ctx.strokeStyle = c.skinShade; ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(headTurn*5, -8); ctx.lineTo(headTurn*6 + 4, 11); ctx.lineTo(headTurn*5 - 3, 14);
+    ctx.stroke();
+
+    // Mouth (Lip-sync)
+    const mOpen = talking ? (3 + Math.abs(Math.sin(t * 17.5)) * 7.5) : 1.2;
+    ctx.save();
+    ctx.translate(headTurn * 4, 31);
+    if (talking) {
+      ctx.fillStyle = '#5c1919'; ctx.strokeStyle = '#2e0d0d'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(0, 0, 11, mOpen, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#eee'; ctx.fillRect(-7, -mOpen + 1, 14, Math.min(3.5, mOpen));
+    } else {
+      ctx.strokeStyle = '#5c261c'; ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      if (emotion === 'angry') { ctx.moveTo(-11, 2); ctx.quadraticCurveTo(0, -3, 11, 2); }
+      else if (emotion === 'polite') { ctx.moveTo(-11, -1); ctx.quadraticCurveTo(0, 4, 11, -1); }
+      else { ctx.moveTo(-11, 0); ctx.lineTo(11, 0); }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Hair / Beret
+    ctx.fillStyle = c.hair; ctx.strokeStyle = '#09090b'; ctx.lineWidth = 2.4;
+    if (c.beret) {
+      ctx.beginPath();
+      ctx.moveTo(-45,-14); ctx.lineTo(-42,-36); ctx.lineTo(42,-36); ctx.lineTo(45,-14);
+      ctx.lineTo(38,-26); ctx.lineTo(-38,-26); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#182447';
+      ctx.beginPath();
+      ctx.moveTo(-46,-34); ctx.quadraticCurveTo(-56,-74, 2,-78);
+      ctx.quadraticCurveTo(56,-76, 48,-32); ctx.quadraticCurveTo(0,-40, -46,-34);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d4af37'; ctx.beginPath(); ctx.ellipse(18,-52, 7, 9, 0.1, 0, Math.PI*2); ctx.fill();
+    } else if (c.hairStyle === 'heroSweep') {
+      ctx.beginPath();
+      ctx.moveTo(-48,-10); ctx.quadraticCurveTo(-52,-68, 4,-72);
+      ctx.quadraticCurveTo(56,-68, 48,-14); ctx.quadraticCurveTo(34,-44, -6,-42);
+      ctx.quadraticCurveTo(-30,-38, -42,-14); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(0,-44, 30, Math.PI*1.15, Math.PI*1.75); ctx.stroke();
+    } else if (c.hairStyle === 'messyLong') {
+      ctx.beginPath();
+      ctx.moveTo(-50,2); ctx.quadraticCurveTo(-56,-68, 2,-72);
+      ctx.quadraticCurveTo(56,-66, 52,-4); ctx.lineTo(36,-30); ctx.lineTo(22,-10);
+      ctx.lineTo(10,-34); ctx.lineTo(-14,-18); ctx.lineTo(-30,-36);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (c.hairStyle === 'receding') {
+      ctx.beginPath();
+      ctx.moveTo(-44,-14); ctx.quadraticCurveTo(-46,-62, 0,-64);
+      ctx.quadraticCurveTo(46,-62, 44,-14); ctx.quadraticCurveTo(32,-46, 0,-42);
+      ctx.quadraticCurveTo(-32,-46, -44,-14); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(-45,-16); ctx.quadraticCurveTo(-48,-68, 0,-70);
+      ctx.quadraticCurveTo(48,-68, 45,-16); ctx.quadraticCurveTo(28,-44, 0,-44);
+      ctx.quadraticCurveTo(-28,-44, -45,-16); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+
+    ctx.restore(); // head
+    ctx.restore(); // torso
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // REUSABLE BACKGROUNDS & PROPS
+  // =========================================================================
+  function drawBossRoomBg() {
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#442b20'); bg.addColorStop(1, '#1d110d');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // Curtained window right
+    ctx.fillStyle = '#7c6d5f'; ctx.fillRect(730, 15, 510, 450);
+    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    for (let i = 0; i < 8; i++) ctx.fillRect(745 + i*62, 15, 26, 450);
+    // Round white table + flower vase left
+    ctx.fillStyle = '#d6d0c8'; ctx.fillRect(60, 480, 210, 18);
+    ctx.fillStyle = '#8b7765'; ctx.fillRect(150, 498, 28, 170);
+    ctx.fillStyle = '#e5dfd5'; ctx.beginPath(); ctx.ellipse(165, 440, 32, 42, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#9e4747'; ctx.beginPath(); ctx.arc(165, 392, 24, 0, Math.PI*2); ctx.fill();
+    // Bronze soldier statue behind left
+    ctx.save(); ctx.globalAlpha = 0.72;
+    ctx.fillStyle = '#8a7257';
+    ctx.beginPath(); ctx.ellipse(340, 118, 24, 30, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(306, 152, 68, 130, 16); ctx.fill();
+    ctx.fillRect(312, 278, 22, 115); ctx.fillRect(346, 278, 22, 115);
+    ctx.restore();
+    // Ornate carved wooden sofa
+    ctx.fillStyle = '#4d2f1f';
+    ctx.beginPath(); ctx.roundRect(470, 305, 790, 405, 65); ctx.fill();
+    ctx.fillStyle = '#735c4b';
+    ctx.beginPath(); ctx.roundRect(505, 340, 720, 370, 50); ctx.fill();
+  }
+
+  function drawHenchmanHideout(t, talking, handUp = false, gesture = false) {
+    const bg = ctx.createRadialGradient(840, 290, 40, 640, 360, 720);
+    bg.addColorStop(0, '#2e343d'); bg.addColorStop(1, '#08090c');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // Window grille shadow pattern on left wall
+    ctx.fillStyle = 'rgba(210,200,190,0.09)';
+    ctx.fillRect(150, 120, 300, 480);
+    ctx.strokeStyle = 'rgba(10,12,16,0.65)'; ctx.lineWidth = 22;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath(); ctx.moveTo(150, 160 + i*110); ctx.lineTo(450, 240 + i*110); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(450, 160 + i*110); ctx.lineTo(150, 240 + i*110); ctx.stroke();
+    }
+    drawChar(630, 600, 2.25, CAST.HENCHMAN, {
+      t, talking, phone: true, phoneSide: 1,
+      armL: handUp ? -2.2 : gesture ? -1.1 + Math.sin(t*12)*0.25 : 0.1,
+      headTurn: Math.sin(t * 2.5) * 0.14, headTilt: handUp ? 0.08 : -0.04
+    });
+    drawVignette(0.65);
+  }
+
+  function drawLuxuryCar(x, y, scale, color, wheelSpin) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath(); ctx.ellipse(0, 56, 218, 22, 0, 0, Math.PI*2); ctx.fill();
+    const g = ctx.createLinearGradient(0, -45, 0, 48);
+    g.addColorStop(0, color); g.addColorStop(1, '#161618');
+    ctx.fillStyle = g; ctx.strokeStyle = '#111'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-202, 36); ctx.lineTo(-196, -6); ctx.quadraticCurveTo(-150, -18, -95, -24);
+    ctx.lineTo(-42, -62); ctx.lineTo(78, -62); ctx.lineTo(136, -22);
+    ctx.quadraticCurveTo(198, -14, 206, 16); ctx.lineTo(200, 42); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#141b26';
+    ctx.beginPath(); ctx.moveTo(-82,-22); ctx.lineTo(-36,-54); ctx.lineTo(70,-54); ctx.lineTo(118,-22); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-170,-2); ctx.lineTo(176,-2); ctx.stroke();
+    ctx.fillStyle = '#fffde0'; ctx.fillRect(184, 0, 18, 10);
+    ctx.fillStyle = '#ff2222'; ctx.fillRect(-198, -2, 16, 11);
+    [-124, 126].forEach(wx => {
+      ctx.save(); ctx.translate(wx, 40);
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(0,0,34,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#cfd6de'; ctx.beginPath(); ctx.arc(0,0,21,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle = '#333'; ctx.lineWidth = 3;
+      for (let i = 0; i < 5; i++) {
+        const a = wheelSpin + i * Math.PI * 0.4;
+        ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(a)*20, Math.sin(a)*20); ctx.stroke();
+      }
+      ctx.restore();
+    });
+    ctx.restore();
+  }
+
+  function drawCarInterior(t, talking) {
+    ctx.fillStyle = '#8ecae6'; ctx.fillRect(0, 0, W, 420);
+    const wShift = (t * 780) % 380;
+    ctx.fillStyle = '#2d7033';
+    for (let i = -1; i < 5; i++) {
+      ctx.beginPath(); ctx.arc(i * 380 - wShift, 305, 115, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(0, 352, W, 12);
+    // Car frame + purple ambient LED
+    ctx.fillStyle = '#18191f'; ctx.fillRect(0, 0, W, 68);
+    ctx.beginPath(); ctx.moveTo(0, 358); ctx.lineTo(520, 442); ctx.lineTo(520, H); ctx.lineTo(0, H); ctx.fill();
+    ctx.fillStyle = '#9c32a8'; ctx.fillRect(0, 412, 460, 10);
+    // Cream leather seat
+    ctx.fillStyle = '#dcd3c6'; ctx.strokeStyle = '#a89f91'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.roundRect(530, 210, 490, 520, 55); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(625, 115, 265, 120, 35); ctx.fill(); ctx.stroke();
+    const vib = Math.sin(t * 26) * 2;
+    drawChar(750, 575 + vib, 2.05, CAST.INFORMANT, {
+      t, facing: -1, talking, emotion: 'focused', phone: true, phoneSide: 1,
+      headTurn: 0.22 + Math.sin(t * 1.8) * 0.08, lookX: 0.45
+    });
+    drawVignette(0.32);
+  }
+
+  function drawLivingRoomWide(t, bossStanding = false) {
+    ctx.fillStyle = '#472d1f'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#301d13'; ctx.fillRect(0, 445, W, 275);
+    ctx.fillStyle = '#a89278'; ctx.fillRect(465, 50, 350, 285);
+    // Framed paintings
+    ctx.fillStyle = '#2d3b45'; ctx.fillRect(280, 110, 120, 85); ctx.strokeStyle = '#8b6f47'; ctx.lineWidth = 4; ctx.strokeRect(280, 110, 120, 85);
+    ctx.fillStyle = '#45322d'; ctx.fillRect(880, 110, 120, 85); ctx.strokeRect(880, 110, 120, 85);
+    // Red patterned rug
+    ctx.fillStyle = '#872222';
+    ctx.beginPath(); ctx.moveTo(410, 490); ctx.lineTo(870, 490); ctx.lineTo(980, 680); ctx.lineTo(300, 680); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 4; ctx.stroke();
+    // Sofas & Center table
+    ctx.fillStyle = '#d4c5b2';
+    ctx.beginPath(); ctx.roundRect(245, 405, 165, 155, 22); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(845, 405, 165, 155, 22); ctx.fill();
+    ctx.fillStyle = '#5c3824'; ctx.fillRect(520, 505, 240, 22); ctx.fillRect(540, 527, 14, 58); ctx.fillRect(726, 527, 14, 58);
+
+    // Boss & Associate
+    drawChar(640, bossStanding ? 380 : 415, 0.86, CAST.BOSS, { t, emotion: 'angry', headTilt: bossStanding ? 0.12 : 0 });
+    drawChar(bossStanding ? 760 : 885, bossStanding ? 430 : 465, 0.92, CAST.ASSOC, { t, facing: -1, emotion: 'angry' });
+    // Armed Guards
+    drawChar(145, 520, 1.15, CAST.GUARD, { t, facing: 1, holdGun: true });
+    drawChar(260, 490, 1.02, CAST.GUARD, { t, facing: 1 });
+    drawChar(1030, 495, 1.05, CAST.GUARD, { t, facing: -1 });
+    drawChar(1145, 520, 1.15, CAST.GUARD, { t, facing: -1 });
+    // Two Kneeling Hooded Captives
+    const sh = Math.sin(t * 28) * 5;
+    drawChar(515 + sh, 520, 1.05, CAST.HENCHMAN, { t, kneeling: true, headTilt: 0.25 });
+    drawChar(695 - sh, 585, 1.15, CAST.HENCHMAN, { t, kneeling: true, facing: -1, headTilt: 0.25 });
+    drawVignette(0.4);
+  }
+
+  function drawAirportHallBg(showTowersLeft = false) {
+    ctx.fillStyle = '#d4c8b8'; ctx.fillRect(0, 0, W, H);
+    if (showTowersLeft) {
+      ctx.fillStyle = '#9ec2d8'; ctx.fillRect(0, 0, 440, 560);
+      ctx.fillStyle = '#56758c';
+      ctx.fillRect(120, 170, 32, 340); ctx.fillRect(190, 170, 32, 340); ctx.fillRect(152, 290, 38, 12);
+      ctx.strokeStyle = '#333b42'; ctx.lineWidth = 8;
+      for (let x = 0; x <= 440; x += 110) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,560); ctx.stroke(); }
+    } else {
+      ctx.fillStyle = '#aec6d6'; ctx.fillRect(860, 0, 420, 560);
+      ctx.strokeStyle = '#353e47'; ctx.lineWidth = 8;
+      for (let x = 860; x <= 1280; x += 140) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,560); ctx.stroke(); }
+      for (let y = 140; y <= 560; y += 140) { ctx.beginPath(); ctx.moveTo(860,y); ctx.lineTo(1280,y); ctx.stroke(); }
+      // Metal detector gate "37"
+      ctx.fillStyle = '#424952'; ctx.fillRect(210, 145, 22, 340); ctx.fillRect(390, 145, 22, 340);
+      ctx.fillRect(210, 145, 202, 24);
+      ctx.fillStyle = '#22c55e'; ctx.fillRect(216, 260, 8, 22); ctx.fillRect(396, 260, 8, 22);
+      ctx.fillStyle = '#eee'; ctx.font = 'bold 20px sans-serif'; ctx.fillText('37', 298, 134);
+    }
+    ctx.fillStyle = '#b9aa96'; ctx.fillRect(0, 485, W, 235);
+  }
+
+  function drawLockerWallBg() {
+    ctx.fillStyle = '#52341f'; ctx.fillRect(0, 0, 920, H);
+    for (let r = 0; r < 6; r++) {
+      for (let c = 0; c < 6; c++) {
+        ctx.fillStyle = '#6e472b'; ctx.fillRect(24 + c*148, 20 + r*116, 134, 102);
+        ctx.strokeStyle = '#2e1b0e'; ctx.lineWidth = 4; ctx.strokeRect(24 + c*148, 20 + r*116, 134, 102);
+      }
+    }
+    ctx.fillStyle = '#99bfd4'; ctx.fillRect(920, 0, 360, H);
+    ctx.fillStyle = '#607f94';
+    ctx.fillRect(1020, 180, 42, 420); ctx.fillRect(1110, 140, 50, 460);
+    ctx.strokeStyle = '#2b3036'; ctx.lineWidth = 10; ctx.strokeRect(920, 0, 360, H);
+  }
+
+  function drawRedBench(cardX, cardY, cardRot, drawHandFn) {
+    ctx.fillStyle = '#232428'; ctx.fillRect(0, 0, W, H);
+    const sg = ctx.createLinearGradient(120, 120, 1140, 660);
+    sg.addColorStop(0, '#c4222c'); sg.addColorStop(0.5, '#96151e'); sg.addColorStop(1, '#5e0b11');
+    ctx.fillStyle = sg; ctx.strokeStyle = '#d4d8de'; ctx.lineWidth = 16;
+    ctx.beginPath(); ctx.roundRect(110, 110, 1060, 520, 75); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    for (let gy = 165; gy < 590; gy += 24) {
+      for (let gx = 165; gx < 1120; gx += 26) {
+        ctx.beginPath(); ctx.arc(gx, gy, 4, 0, Math.PI*2); ctx.fill();
+      }
+    }
+    // Black leather bag left
+    ctx.fillStyle = '#181a1f'; ctx.strokeStyle = '#090a0d'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.roundRect(170, 145, 310, 240, 28); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#2b2e36'; ctx.lineWidth = 14;
+    ctx.beginPath(); ctx.arc(325, 145, 58, Math.PI, 0); ctx.stroke();
+    ctx.fillStyle = '#8b939e'; ctx.fillRect(220, 225, 210, 6);
+
+    // Access Card
+    ctx.save(); ctx.translate(cardX, cardY); ctx.rotate(cardRot);
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(-56, -28, 124, 78);
+    ctx.fillStyle = '#d8f3f0'; ctx.strokeStyle = '#5c7a78'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.roundRect(-62, -36, 124, 72, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#00695c'; ctx.fillRect(-62, -24, 124, 16);
+    ctx.fillStyle = '#d4af37'; ctx.fillRect(-42, 4, 22, 16);
+    ctx.restore();
+
+    if (drawHandFn) drawHandFn();
+  }
+
+  // =========================================================================
+  // MASTER SHOT TIMELINE (29 EXACT CUTS FOR PART 1: 00:00 - 01:00)
+  // =========================================================================
+  function render(t) {
+    ctx.clearRect(0, 0, W, H);
+
+    // 00.0 - 01.3 : Shot 1 — Boss on phone ("ওকে রেডি কর")
+    if (t < 1.3) {
+      drawBossRoomBg();
+      drawChar(790, 565, 1.98, CAST.BOSS, { t, talking: true, emotion: 'angry', phone: true, phoneSide: -1, headTurn: -0.2, lookX: -0.45 });
+      drawVignette(0.45);
+    }
+    // 01.3 - 02.0 : Shot 2 — Henchman listening
+    else if (t < 2.0) {
+      drawHenchmanHideout(t, false);
+    }
+    // 02.0 - 04.2 : Shot 3 — Boss on phone ("ওকে ডেলিভারি দেওয়ার সময় চলে এসছে")
+    else if (t < 4.2) {
+      const p = (t - 2.0) / 2.2;
+      ctx.save(); const z = 1 + p * 0.05;
+      ctx.translate(W/2, H/2); ctx.scale(z, z); ctx.translate(-W/2, -H/2);
+      drawBossRoomBg();
+      drawChar(790, 565, 1.98, CAST.BOSS, { t, talking: t < 4.0, emotion: 'angry', phone: true, phoneSide: -1, headTurn: -0.22 + Math.sin(t*2)*0.08, lookX: -0.45 });
+      ctx.restore();
+      drawVignette(0.48);
+    }
+    // 04.2 - 06.2 : Shot 4 — Henchman talking nervously, hand on forehead
+    else if (t < 6.2) {
+      drawHenchmanHideout(t, true, t > 4.9, false);
+    }
+    // 06.2 - 08.0 : Shot 5 — Captive glaring intensely against wall
+    else if (t < 8.0) {
+      const lp = (t - 6.2) / 1.8;
+      ctx.save(); const z = 1 + lp * 0.08;
+      ctx.translate(W/2, H/2); ctx.scale(z, z); ctx.translate(-W/2, -H/2);
+      const wall = ctx.createLinearGradient(0, 0, W, 0);
+      wall.addColorStop(0, '#2e333a'); wall.addColorStop(0.5, '#595f68'); wall.addColorStop(1, '#1d2024');
+      ctx.fillStyle = wall; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(0,0,0,0.48)';
+      ctx.beginPath(); ctx.ellipse(470, 340, 145, 210, -0.1, 0, Math.PI*2); ctx.fill();
+      drawChar(645, 650, 2.55, CAST.CAPTIVE, { t, talking: false, emotion: 'angry', headTurn: -0.25 + lp*0.2, lookX: 0.78 });
+      ctx.restore();
+      drawVignette(0.55);
+    }
+    // 08.0 - 09.8 : Shot 6 — Henchman talking & gesturing
+    else if (t < 9.8) {
+      drawHenchmanHideout(t, true, false, true);
+    }
+    // 09.8 - 11.8 : Shot 7 — Airport Drop-off Road (Yellow Criss-Cross)
+    else if (t < 11.8) {
+      const lp = (t - 9.8) / 2.0;
+      ctx.fillStyle = '#3d444d'; ctx.fillRect(0, 0, W, H);
+      // Left green lane + cones
+      ctx.fillStyle = '#3b7d5e';
+      ctx.beginPath(); ctx.moveTo(0, 420); ctx.lineTo(520, 0); ctx.lineTo(320, 0); ctx.lineTo(0, 180); ctx.closePath(); ctx.fill();
+      // Yellow criss-cross road box
+      ctx.strokeStyle = '#e5b822'; ctx.lineWidth = 10;
+      for (let i = -3; i < 6; i++) {
+        ctx.beginPath(); ctx.moveTo(260 + i*140, 0); ctx.lineTo(680 + i*140, H); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(860 - i*140, 0); ctx.lineTo(240 - i*140, H); ctx.stroke();
+      }
+      // Red car ahead, white car behind moving up-center
+      drawLuxuryCar(lerp(660, 720, lp), lerp(310, 210, lp), lerp(0.52, 0.42, lp), '#a6121c', t*18);
+      drawLuxuryCar(lerp(820, 660, lp), lerp(560, 390, lp), lerp(0.85, 0.65, lp), '#f0f3f7', t*18);
+      drawVignette(0.28);
+    }
+    // 11.8 - 14.0 : Shot 8 — Side Tracking Malaysia Palm Boulevard
+    else if (t < 14.0) {
+      const sky = ctx.createLinearGradient(0, 0, 0, 360);
+      sky.addColorStop(0, '#4f9fd4'); sky.addColorStop(1, '#d8eefc');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, 380);
+      const bShift = (t * 170) % 340;
+      for (let i = -1; i < 6; i++) {
+        const bx = i * 340 - bShift;
+        ctx.fillStyle = '#405f7a'; ctx.fillRect(bx, 70, 140, 310);
+        ctx.fillStyle = '#2d475e'; ctx.fillRect(bx + 165, 30, 120, 350);
+      }
+      const pShift = (t * 340) % 260;
+      for (let i = -1; i < 7; i++) {
+        const px = i * 260 - pShift;
+        ctx.fillStyle = '#5c4332'; ctx.fillRect(px, 210, 14, 180);
+        ctx.fillStyle = '#256b2a';
+        for (let a = -2; a <= 2; a++) {
+          ctx.beginPath(); ctx.ellipse(px + 7 + a*24, 205 + Math.abs(a)*8, 36, 11, a*0.35, 0, Math.PI*2); ctx.fill();
+        }
+      }
+      ctx.fillStyle = '#2a2e35'; ctx.fillRect(0, 380, W, 340);
+      ctx.fillStyle = '#f2c94c';
+      const lShift = (t * 680) % 180;
+      for (let x = -180; x < W + 180; x += 180) ctx.fillRect(x - lShift, 540, 95, 12);
+      const bob = Math.sin(t * 22) * 2.5;
+      drawLuxuryCar(280, 485 + bob, 0.92, '#f0f3f7', t * 18);
+      drawLuxuryCar(860, 520 - bob, 1.32, '#b0121e', t * 18);
+      drawVignette(0.25);
+    }
+    // 14.0 - 16.8 : Shot 9 — Informant in Car ("সেহজাদ এই মুহূর্তে মালয়েশিয়াতে ল্যান্ড করলো")
+    else if (t < 16.8) {
+      drawCarInterior(t, true);
+    }
+    // 16.8 - 18.0 : Shot 10 — Boss listening intently on phone
+    else if (t < 18.0) {
+      drawBossRoomBg();
+      drawChar(790, 565, 1.98, CAST.BOSS, { t, talking: false, emotion: 'focused', phone: true, phoneSide: -1, headTurn: -0.15, lookX: -0.4 });
+      drawVignette(0.45);
+    }
+    // 18.0 - 20.0 : Shot 11 — Informant in Car ("আমি ওকে নজরদারিতে রাখছি")
+    else if (t < 20.0) {
+      drawCarInterior(t, true);
+    }
+    // 20.0 - 22.0 : Shot 12 — Low Front Tracking Shot (Red then White car zooms past)
+    else if (t < 22.0) {
+      const lp = (t - 20.0) / 2.0;
+      const sky = ctx.createLinearGradient(0, 0, 0, 360);
+      sky.addColorStop(0, '#5aa5d8'); sky.addColorStop(1, '#d8eefc');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, 380);
+      ctx.fillStyle = '#3b566e'; ctx.fillRect(360, 30, 120, 350); ctx.fillRect(880, 10, 260, 370);
+      ctx.fillStyle = '#2d6e32'; ctx.fillRect(0, 0, 240, 420);
+      ctx.fillStyle = '#2e3238'; ctx.fillRect(0, 380, W, 340);
+      if (lp < 0.5) {
+        const p = lp / 0.5;
+        drawLuxuryCar(lerp(560, 1080, p), lerp(455, 560, p), lerp(0.75, 1.85, p), '#9e111b', t*24);
+      } else {
+        const p = (lp - 0.5) / 0.5;
+        drawLuxuryCar(lerp(420, 960, p), lerp(455, 560, p), lerp(0.78, 1.9, p), '#f2f4f7', t*24);
+      }
+      drawVignette(0.28);
+    }
+    // 22.0 - 24.0 : Shot 13 — Living Room Wide Shot (Hooded captives begging)
+    else if (t < 24.0) {
+      drawLivingRoomWide(t, false);
+    }
+    // 24.0 - 24.5 : Shot 14 — Boss gesturing dismissively
+    else if (t < 24.5) {
+      drawBossRoomBg();
+      drawChar(790, 565, 1.98, CAST.BOSS, { t, talking: false, emotion: 'angry', armL: -0.7, headTurn: -0.25, lookX: -0.6 });
+      drawVignette(0.45);
+    }
+    // 24.5 - 25.2 : Shot 15 — Close-up Kneeling Hooded Captive
+    else if (t < 25.2) {
+      ctx.fillStyle = '#3a2419'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#b8a590'; ctx.beginPath(); ctx.roundRect(140, 220, 1000, 380, 50); ctx.fill();
+      const sh = Math.sin(t * 30) * 6;
+      drawChar(580 + sh, 620, 2.35, CAST.HENCHMAN, { t, kneeling: true, headTilt: 0.22 });
+      drawVignette(0.48);
+    }
+    // 25.2 - 25.8 : Shot 16 — Associate Close-up
+    else if (t < 25.8) {
+      ctx.fillStyle = '#261a14'; ctx.fillRect(0, 0, W, H);
+      drawChar(280, 480, 1.3, CAST.GUARD, { t, holdGun: true });
+      drawChar(980, 480, 1.3, CAST.GUARD, { t, facing: -1 });
+      drawChar(640, 620, 2.2, CAST.ASSOC, { t, talking: false, emotion: 'angry', lookX: -0.35 });
+      drawVignette(0.5);
+    }
+    // 25.8 - 27.8 : Shot 17 — Boss leans forward & stands up angrily
+    else if (t < 27.8) {
+      const lp = (t - 25.8) / 2.0;
+      drawBossRoomBg();
+      drawChar(lerp(760, 660, easeInOut(lp)), lerp(565, 515, easeInOut(lp)), 2.05, CAST.BOSS, {
+        t, talking: false, emotion: 'angry', headTurn: -0.35, headTilt: 0.14, lookX: -0.7, lookY: 0.25
+      });
+      drawVignette(0.45);
+    }
+    // 27.8 - 28.8 : Shot 18 — Kneeling Captives ("এই! এইটা কে?")
+    else if (t < 28.8) {
+      ctx.fillStyle = '#3a2419'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#b8a590'; ctx.beginPath(); ctx.roundRect(140, 210, 1000, 380, 50); ctx.fill();
+      drawChar(340, 600, 1.9, CAST.HENCHMAN, { t, kneeling: true, headTilt: 0.2 });
+      drawChar(700, 620, 2.2, CAST.HENCHMAN, { t, kneeling: true, headTilt: 0.25 });
+      ctx.fillStyle = CAST.BOSS.shawl;
+      ctx.beginPath(); ctx.ellipse(1160, 520, 190, 280, -0.2, 0, Math.PI*2); ctx.fill();
+      drawVignette(0.48);
+    }
+    // 28.8 - 29.3 : Shot 19 — Living Room Wide (Boss & Assoc standing over captives)
+    else if (t < 29.3) {
+      drawLivingRoomWide(t, true);
+    }
+    // 29.3 - 30.3 : Shot 20 — Airport Officer ("How may I help you, sir?")
+    else if (t < 30.3) {
+      drawLockerWallBg();
+      drawChar(690, 625, 2.05, CAST.OFFICER, { t, talking: true, emotion: 'polite', headTurn: -0.1, lookX: -0.2 });
+      drawVignette(0.25);
+    }
+    // 30.3 - 34.8 : Shot 21 — Hero walks up & speaks ("Locker number 92. Give me access.")
+    else if (t < 34.8) {
+      drawAirportHallBg(false);
+      const wp = clamp((t - 30.3) / 1.5, 0, 1);
+      drawChar(620, lerp(615, 648, easeOut(wp)), lerp(1.65, 2.08, easeOut(wp)), CAST.HERO, {
+        t, talking: t >= 31.8 && t < 34.6, emotion: 'focused', walk: wp < 1 ? 1 : 0,
+        headTurn: 0.14, lookX: 0.35
+      });
+      if (t >= 31.8) {
+        ctx.fillStyle = '#8da2b8';
+        ctx.beginPath(); ctx.ellipse(1165, 630, 175, 225, -0.1, 0, Math.PI*2); ctx.fill();
+      }
+      drawVignette(0.25);
+    }
+    // 34.8 - 38.3 : Shot 22 — Officer refusing ("I'm afraid our policy does not allow heirs...")
+    else if (t < 38.3) {
+      drawLockerWallBg();
+      drawChar(695, 625, 2.05, CAST.OFFICER, {
+        t, talking: true, emotion: 'polite',
+        headTurn: Math.sin(t * 4) * 0.16, headTilt: Math.sin(t * 3) * 0.04, lookX: -0.3
+      });
+      drawVignette(0.25);
+    }
+    // 38.3 - 40.8 : Shot 23 — Hero serious close-up reaction
+    else if (t < 40.8) {
+      const rp = (t - 38.3) / 2.5;
+      ctx.save(); const z = 1 + rp * 0.06;
+      ctx.translate(W/2, H/2); ctx.scale(z, z); ctx.translate(-W/2, -H/2);
+      drawAirportHallBg(false);
+      drawChar(630, 668, 2.32, CAST.HERO, { t, talking: false, emotion: 'angry', headTurn: -0.12 + rp*0.2, lookX: 0.45 });
+      ctx.restore();
+      drawVignette(0.28);
+    }
+    // 40.8 - 43.3 : Shot 24 — OTS Officer finishing refusal ("...proper legal authorization. I'm sorry.")
+    else if (t < 43.3) {
+      drawLockerWallBg();
+      drawChar(715, 625, 2.02, CAST.OFFICER, {
+        t, talking: true, emotion: 'polite', holdNotebook: true,
+        headTurn: Math.sin(t * 3.5) * 0.12, lookX: -0.35
+      });
+      ctx.fillStyle = CAST.HERO.jacket;
+      ctx.beginPath(); ctx.ellipse(115, 640, 190, 230, 0.15, 0, Math.PI*2); ctx.fill();
+      drawVignette(0.28);
+    }
+    // 43.3 - 44.3 : Shot 25 — OTS Hero with Twin Towers visible left
+    else if (t < 44.3) {
+      drawAirportHallBg(true);
+      drawChar(615, 648, 2.05, CAST.HERO, { t, talking: false, emotion: 'focused', headTurn: 0.1, lookX: 0.3 });
+      ctx.fillStyle = '#182447';
+      ctx.beginPath(); ctx.ellipse(1155, 630, 185, 235, -0.1, 0, Math.PI*2); ctx.fill();
+      drawVignette(0.28);
+    }
+    // 44.3 - 47.3 : Shot 26 — High-Angle Red Bench & Dropped Access Card
+    else if (t < 47.3) {
+      const zp = easeInOut((t - 44.3) / 3.0);
+      ctx.save(); const sc = 1 + zp * 0.12;
+      ctx.translate(W/2, H/2); ctx.scale(sc, sc); ctx.translate(-W/2, -H/2);
+      drawRedBench(620, 445, 0.18);
+      ctx.fillStyle = CAST.HERO.jacket;
+      ctx.beginPath(); ctx.roundRect(1035, 210, 290, 520, 50); ctx.fill();
+      ctx.restore();
+      drawVignette(0.38);
+    }
+    // 47.3 - 54.3 : Shot 27 — Hero in front of Petronas Twin Towers checking surroundings
+    else if (t < 54.3) {
+      const lt = t - 47.3;
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#6a98b8'); sky.addColorStop(1, '#c8dce8');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(65,92,115,0.52)';
+      [80, 180, 290, 420, 740, 1130].forEach((bx, i) => ctx.fillRect(bx, 280 + (i%3)*55, 85, 440));
+      // Petronas Twin Towers
+      ctx.fillStyle = '#4c6d85';
+      const drawTower = tx => {
+        ctx.fillRect(tx, 155, 52, 480); ctx.fillRect(tx+8, 100, 36, 55);
+        ctx.beginPath(); ctx.moveTo(tx+26, 25); ctx.lineTo(tx+14, 100); ctx.lineTo(tx+38, 100); ctx.closePath(); ctx.fill();
+      };
+      drawTower(910); drawTower(1018); ctx.fillRect(962, 315, 56, 18);
+      ctx.fillStyle = '#1d2228'; ctx.fillRect(360, 0, 22, H); ctx.fillRect(820, 0, 22, H);
+
+      let hTurn = -0.35, lx = -0.6, ly = 0.25;
+      if (lt > 2.2 && lt < 5.2) {
+        const p = easeInOut((lt - 2.2) / 1.2);
+        hTurn = lerp(-0.35, 0.48, p); lx = lerp(-0.6, 0.75, p); ly = lerp(0.25, 0, p);
+      } else if (lt >= 5.2) {
+        const p = easeInOut((lt - 5.2) / 1.0);
+        hTurn = lerp(0.48, -0.28, p); lx = lerp(0.75, -0.45, p); ly = lerp(0, 0.25, p);
+      }
+      drawChar(600, 650, 2.22, CAST.HERO, {
+        t, talking: false, emotion: 'focused', bagStrapOverride: false,
+        headTurn: hTurn, lookX: lx, lookY: ly
+      });
+      drawVignette(0.32);
+    }
+    // 54.3 - 59.3 : Shot 28 — Close-Up Hand Stealing Access Card
+    else if (t < 59.3) {
+      const gp = clamp((t - 54.3) / 5.0, 0, 1);
+      let handX, handY, cardX = 620, cardY = 445, cardRot = 0.18, pinch = 0;
+      if (gp < 0.42) {
+        const p = easeOut(gp / 0.42);
+        handX = lerp(1280, 695, p); handY = lerp(520, 440, p);
+      } else if (gp < 0.62) {
+        const p = easeInOut((gp - 0.42) / 0.20);
+        handX = 695; handY = 440; pinch = p; cardY = 445 - p * 8;
+      } else {
+        const p = easeInOut((gp - 0.62) / 0.38);
+        pinch = 1; const dx = p * 650, dy = p * 85;
+        handX = 695 + dx; handY = 440 + dy; cardX = 620 + dx; cardY = 437 + dy; cardRot = 0.18 - p * 0.25;
+      }
+      drawRedBench(cardX, cardY, cardRot, () => {
+        ctx.save(); ctx.translate(handX, handY);
+        ctx.fillStyle = CAST.HERO.jacket; ctx.strokeStyle = '#3d2812'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.roundRect(90, -52, 520, 118, 22); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f2f4f7'; ctx.fillRect(62, -46, 36, 106); ctx.strokeRect(62, -46, 36, 106);
+        ctx.fillStyle = CAST.HERO.skin; ctx.strokeStyle = '#4a2b17'; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.roundRect(-24, -40, 96, 86, 26); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(-84, -28 + pinch*12, 72, 24, 12); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(-78, -2 + pinch*6, 68, 22, 11); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(-64, 24 - pinch*10, 62, 24, 12); ctx.fill(); ctx.stroke();
+        if (CAST.HERO.ringSilver) { ctx.fillStyle = '#d4d8de'; ctx.fillRect(-34, -2 + pinch*6, 9, 22); }
+        ctx.restore();
+      });
+      drawVignette(0.38);
+    }
+    // 59.3 - 60.0 : Shot 29 — Metal Locker "92" with Digital Keypad
+    else {
+      ctx.fillStyle = '#383c42'; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = '#1f2226'; ctx.lineWidth = 10; ctx.strokeRect(210, 60, 860, 600);
+      // Giant "92" stenciled on locker door
+      ctx.fillStyle = '#d8dce2'; ctx.font = 'bold 170px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('92', 640, 410);
+      // Digital Keypad on right
+      ctx.fillStyle = '#16181c'; ctx.strokeStyle = '#555b66'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.roundRect(880, 210, 150, 260, 14); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#2c313a';
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 3; c++) ctx.fillRect(904 + c*38, 250 + r*46, 26, 30);
+      }
+      // Hero's blurred head & camel shoulder on left foreground
+      ctx.fillStyle = CAST.HERO.jacket;
+      ctx.beginPath(); ctx.ellipse(110, 650, 210, 240, 0.1, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = CAST.HERO.hair;
+      ctx.beginPath(); ctx.ellipse(115, 280, 120, 165, 0.1, 0, Math.PI*2); ctx.fill();
+      drawVignette(0.5);
+    }
+
+    // Subtle cinematic letterbox bars
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, 28);
+    ctx.fillRect(0, H - 28, W, 28);
+  }
+
+  // Initial static frame
+  render(0);
+
+  let startTime = null, running = false;
+  function loop(now) {
+    if (!running) return;
+    if (!startTime) startTime = now;
+    const t = (now - startTime) / 1000;
+    if (t >= DURATION) {
+      render(DURATION - 0.01);
+      running = false;
+      playBtn.style.display = 'flex';
+      return;
+    }
+    render(t);
+    requestAnimationFrame(loop);
+  }
+
+  playBtn.addEventListener('click', () => {
+    playBtn.style.display = 'none';
+    if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+    startTime = null;
+    running = true;
+    requestAnimationFrame(loop);
+  });
+})();
+</script>
+</body>
+</html>

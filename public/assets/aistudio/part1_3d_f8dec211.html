@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Part 1 — 3D Cinematic Animation (00:00 - 01:00)</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@600;700&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-family: 'Hind Siliguri', sans-serif;
+  }
+  #stage-wrap {
+    position: relative;
+    width: 100vw;
+    height: 56.25vw;
+    max-height: 100vh;
+    max-width: 177.78vh;
+    background: #050505;
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(0,0,0,0.9);
+  }
+  canvas { display: block; width: 100% !important; height: 100% !important; }
+
+  /* Cinematic letterbox bars */
+  .bar {
+    position: absolute; left: 0; width: 100%; height: 6%;
+    background: #000; z-index: 4; pointer-events: none;
+  }
+  .bar.top { top: 0; }
+  .bar.bottom { bottom: 0; }
+
+  /* Subtitle Box */
+  #subtitle-box {
+    position: absolute;
+    bottom: 8.5%;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 86%;
+    padding: 8px 22px;
+    background: rgba(8, 10, 14, 0.78);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 12px;
+    color: #fff;
+    font-size: clamp(14px, 2.3vw, 28px);
+    font-weight: 700;
+    text-align: center;
+    line-height: 1.35;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.9);
+    z-index: 6;
+    display: none;
+    pointer-events: none;
+  }
+
+  /* Start Overlay */
+  #overlay {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at center, #1a1f2c 0%, #050608 100%);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 20;
+    color: #fff;
+    cursor: pointer;
+    text-align: center;
+    padding: 20px;
+  }
+  #playBtn {
+    background: linear-gradient(135deg, #e50914, #b20710);
+    color: #fff;
+    border: none;
+    padding: 16px 40px;
+    font-size: 22px;
+    font-weight: 700;
+    border-radius: 50px;
+    cursor: pointer;
+    box-shadow: 0 8px 30px rgba(229, 9, 20, 0.55);
+    font-family: 'Hind Siliguri', sans-serif;
+    transition: transform 0.2s;
+  }
+  #playBtn:active { transform: scale(0.95); }
+  #overlay p { margin-top: 14px; font-size: 14px; color: #b0b8c5; }
+</style>
+</head>
+<body>
+
+<div id="overlay">
+  <button id="playBtn">▶ Play Part 1 (3D Animation)</button>
+  <p>ট্যাপ করলে ফুলস্ক্রিন চালু হবে • স্ক্রিন রেকর্ডিংয়ের জন্য প্রস্তুত (00:00 – 01:00)</p>
+</div>
+
+<div id="stage-wrap">
+  <div class="bar top"></div>
+  <div class="bar bottom"></div>
+  <div id="subtitle-box"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+  const wrap = document.getElementById('stage-wrap');
+  const overlay = document.getElementById('overlay');
+  const playBtn = document.getElementById('playBtn');
+  const subBox = document.getElementById('subtitle-box');
+
+  const DURATION = 60.0;
+  let playing = false;
+  let startTime = null;
+
+  const SUBTITLES = [
+    { start: 0.0, end: 4.5, text: "ওকে রেডি কর, ওকে ডেলিভারি দেওয়ার সময় চলে এসেছে।" },
+    { start: 4.6, end: 10.2, text: "বস, রেডি তো করবো কিন্তু শালার গায়ে যে শক্তি, ওর কাছে গেলে মনে হচ্ছে কুবায়ে ভাজ করে ফেলবে বস!" },
+    { start: 13.8, end: 20.5, text: "সেহজাদ এই মুহূর্তে মালয়েশিয়াতে ল্যান্ড করলো, আমি ওকে নজরদারিতে রাখছি।" },
+    { start: 22.0, end: 29.0, text: "আব্বা বাবারে আব্বা, আমি মরে গেছিলাম আব্বা! আমাকে মাফ করে দাও না আব্বা, আর এরকম করবো না আব্বা..." },
+    { start: 29.2, end: 31.3, text: "How may I help you, sir?" },
+    { start: 31.4, end: 34.3, text: "Locker number 92. Give me access." },
+    { start: 34.4, end: 43.8, text: "I'm afraid our policy does not allow heirs to access a locker without any proper legal authorization. I'm sorry." }
+  ];
+
+  // --- THREE.JS CORE SETUP ---
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
+  wrap.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 200);
+
+  function resize() {
+    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    camera.aspect = wrap.clientWidth / wrap.clientHeight;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- MATERIAL HELPER ---
+  const mat = (color, rough = 0.65, metal = 0.05) =>
+    new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+
+  // --- ARTICULATED 3D CHARACTER BUILDER ---
+  function createCharacter(cfg = {}) {
+    const {
+      skin = 0xd8a07a,
+      hair = 0x161616,
+      outfit = 0x2a2a2a,
+      shirt = 0xffffff,
+      pants = 0x1e2229,
+      shawl = false,
+      longHair = false,
+      beard = false,
+      beret = false,
+      tie = false,
+      mask = false,
+      bagStrap = false,
+      vest = false,
+      phone = false
+    } = cfg;
+
+    const root = new THREE.Group();
+
+    // Hips & Legs
+    const legGeo = new THREE.CylinderGeometry(0.11, 0.09, 0.78, 12);
+    const leftLeg = new THREE.Group();
+    leftLeg.position.set(-0.15, 0.78, 0);
+    const lLegMesh = new THREE.Mesh(legGeo, mat(pants));
+    lLegMesh.position.y = -0.39;
+    lLegMesh.castShadow = true;
+    leftLeg.add(lLegMesh);
+
+    const rightLeg = new THREE.Group();
+    rightLeg.position.set(0.15, 0.78, 0);
+    const rLegMesh = new THREE.Mesh(legGeo, mat(pants));
+    rLegMesh.position.y = -0.39;
+    rLegMesh.castShadow = true;
+    rightLeg.add(rLegMesh);
+    root.add(leftLeg, rightLeg);
+
+    // Torso Group (for breathing & leaning)
+    const torsoGroup = new THREE.Group();
+    torsoGroup.position.y = 0.78;
+    root.add(torsoGroup);
+
+    const torsoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.28), mat(outfit, 0.7));
+    torsoMesh.position.y = 0.36;
+    torsoMesh.castShadow = true;
+    torsoGroup.add(torsoMesh);
+
+    // Inner Shirt / Collar
+    if (!mask && !shawl) {
+      const shirtMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.42, 0.295), mat(shirt, 0.6));
+      shirtMesh.position.set(0, 0.50, 0.005);
+      torsoGroup.add(shirtMesh);
+    }
+    if (tie) {
+      const tieMesh = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.38, 0.31), mat(0x141d38, 0.5));
+      tieMesh.position.set(0, 0.46, 0.01);
+      torsoGroup.add(tieMesh);
+      // Epaulets
+      const epGeo = new THREE.BoxGeometry(0.16, 0.03, 0.08);
+      const epL = new THREE.Mesh(epGeo, mat(0x18254a)); epL.position.set(-0.24, 0.73, 0);
+      const epR = new THREE.Mesh(epGeo, mat(0x18254a)); epR.position.set(0.24, 0.73, 0);
+      torsoGroup.add(epL, epR);
+    }
+    if (vest) {
+      const vestMesh = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.68, 0.30), mat(0x16533c, 0.75));
+      vestMesh.position.y = 0.35;
+      torsoGroup.add(vestMesh);
+    }
+    if (shawl) {
+      const shawlMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.62, 16), mat(0xc7b6a3, 0.85));
+      shawlMesh.scale.set(1.0, 1.0, 0.68);
+      shawlMesh.position.set(0, 0.43, 0.01);
+      shawlMesh.castShadow = true;
+      torsoGroup.add(shawlMesh);
+    }
+    if (bagStrap) {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.74, 0.31), mat(0x161616, 0.5));
+      strap.position.set(0.20, 0.37, 0.01);
+      torsoGroup.add(strap);
+    }
+
+    // Neck
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.10, 0.16, 12), mat(mask ? 0x151515 : skin));
+    neck.position.y = 0.78;
+    torsoGroup.add(neck);
+
+    // Head Group
+    const headGroup = new THREE.Group();
+    headGroup.position.y = 0.98;
+    torsoGroup.add(headGroup);
+
+    const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.21, 20, 18), mat(mask ? 0x141414 : skin, 0.55));
+    headMesh.scale.set(0.92, 1.08, 0.96);
+    headMesh.castShadow = true;
+    headGroup.add(headMesh);
+
+    // Eyes
+    const eyeGeo = new THREE.SphereGeometry(0.026, 10, 10);
+    const eyeMat = mat(mask ? 0x222222 : 0x111111, 0.2);
+    const eyeL = new THREE.Mesh(eyeGeo, eyeMat); eyeL.position.set(-0.072, 0.03, 0.178);
+    const eyeR = new THREE.Mesh(eyeGeo, eyeMat); eyeR.position.set(0.072, 0.03, 0.178);
+    if (!mask) headGroup.add(eyeL, eyeR);
+
+    // Eyebrows
+    const browGeo = new THREE.BoxGeometry(0.068, 0.016, 0.02);
+    const browMat = mat(hair);
+    const browL = new THREE.Mesh(browGeo, browMat); browL.position.set(-0.072, 0.08, 0.185);
+    const browR = new THREE.Mesh(browGeo, browMat); browR.position.set(0.072, 0.08, 0.185);
+    if (!mask) headGroup.add(browL, browR);
+
+    // Nose
+    if (!mask) {
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.07, 8), mat(skin, 0.55));
+      nose.rotation.x = Math.PI / 2;
+      nose.position.set(0, -0.01, 0.21);
+      headGroup.add(nose);
+    }
+
+    // Mouth (Animated for lip-sync)
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.018, 0.02), mat(0x6b2020));
+    mouth.position.set(0, -0.095, 0.185);
+    if (!mask) headGroup.add(mouth);
+
+    // Beard
+    if (beard && !mask) {
+      const beardMesh = new THREE.Mesh(new THREE.SphereGeometry(0.205, 16, 12, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), mat(hair, 0.9));
+      beardMesh.scale.set(0.95, 1.05, 1.0);
+      beardMesh.position.set(0, -0.02, 0.015);
+      headGroup.add(beardMesh);
+    }
+
+    // Hair / Beret / Hood
+    if (mask) {
+      const hood = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.42, 14), mat(0x111111, 0.9));
+      hood.position.set(0, 0.08, -0.02);
+      headGroup.add(hood);
+    } else if (beret) {
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.20, 0.10, 18), mat(0x162247, 0.8));
+      cap.position.set(-0.02, 0.19, 0);
+      cap.rotation.z = 0.18;
+      headGroup.add(cap);
+      const badge = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), mat(0xd4af37, 0.3, 0.8));
+      badge.position.set(0.09, 0.19, 0.17);
+      headGroup.add(badge);
+    } else {
+      const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.218, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), mat(hair, 0.8));
+      hairTop.scale.set(0.95, 1.05, 1.02);
+      hairTop.position.set(0, 0.03, -0.01);
+      headGroup.add(hairTop);
+
+      if (longHair) {
+        const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.36, 0.22), mat(hair, 0.85));
+        backHair.position.set(0, -0.08, -0.10);
+        headGroup.add(backHair);
+        const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.30, 0.16), mat(hair, 0.85));
+        sideL.position.set(-0.18, -0.05, 0.01);
+        const sideR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.30, 0.16), mat(hair, 0.85));
+        sideR.position.set(0.18, -0.05, 0.01);
+        headGroup.add(sideL, sideR);
+      }
+    }
+
+    // Articulated Arms (Upper + Forearm + Hand)
+    function makeArm(side) {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * 0.34, 0.64, 0);
+      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.068, 0.34, 10), mat(shawl ? 0xc7b6a3 : outfit));
+      upper.position.y = -0.17;
+      upper.castShadow = true;
+      shoulder.add(upper);
+
+      const elbow = new THREE.Group();
+      elbow.position.y = -0.34;
+      shoulder.add(elbow);
+
+      const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.32, 10), mat(shawl ? 0xc7b6a3 : outfit));
+      fore.position.y = -0.16;
+      elbow.add(fore);
+
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 10), mat(mask ? 0x151515 : skin));
+      hand.position.y = -0.34;
+      elbow.add(hand);
+
+      return { shoulder, elbow, hand };
+    }
+
+    const leftArm = makeArm(-1);
+    const rightArm = makeArm(1);
+    torsoGroup.add(leftArm.shoulder, rightArm.shoulder);
+
+    // Optional Smartphone in Right Hand
+    if (phone) {
+      const phoneMesh = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.14, 0.075), mat(0x111111, 0.2, 0.6));
+      phoneMesh.position.set(-0.04, -0.35, 0.04);
+      rightArm.elbow.add(phoneMesh);
+    }
+
+    return {
+      root, torsoGroup, headGroup, leftLeg, rightLeg, leftArm, rightArm,
+      eyeL, eyeR, browL, browR, mouth,
+      animateTalk(t, talking) {
+        torsoGroup.position.y = 0.78 + Math.sin(t * 2.8) * 0.012;
+        if (mouth) {
+          mouth.scale.y = talking ? (1.0 + Math.abs(Math.sin(t * 17)) * 2.8) : 0.7;
+        }
+        if (eyeL && eyeR) {
+          const blink = (Math.sin(t * 1.4 + 0.5) > 0.96) ? 0.15 : 1.0;
+          eyeL.scale.y = blink;
+          eyeR.scale.y = blink;
+        }
+      },
+      holdPhonePose() {
+        rightArm.shoulder.rotation.set(-1.1, 0, 0.35);
+        rightArm.elbow.rotation.set(-1.65, 0, -0.35);
+      },
+      sitPose() {
+        leftLeg.rotation.x = -1.45;
+        rightLeg.rotation.x = -1.45;
+        root.position.y -= 0.38;
+      },
+      kneelPose() {
+        leftLeg.rotation.x = 1.4;
+        rightLeg.rotation.x = 1.4;
+        torsoGroup.rotation.x = 0.38;
+        leftArm.shoulder.rotation.set(-0.9, 0, -0.3);
+        rightArm.shoulder.rotation.set(-0.9, 0, 0.3);
+      }
+    };
+  }
+
+  // =========================================================================
+  // SCENE 1 (00:00 - 00:04.5): VILLAIN BOSS ON SOFA IN MANSION
+  // =========================================================================
+  const s1 = new THREE.Group();
+  scene.add(s1);
+
+  const s1Amb = new THREE.AmbientLight(0xffd7b5, 0.45);
+  const s1Key = new THREE.SpotLight(0xffe0b2, 2.2, 18, Math.PI / 4, 0.5);
+  s1Key.position.set(2.5, 4.2, 3.5);
+  s1Key.castShadow = true;
+  const s1Rim = new THREE.PointLight(0xff8c42, 0.9, 10);
+  s1Rim.position.set(-2.5, 2.5, -1.5);
+  s1.add(s1Amb, s1Key, s1Rim);
+
+  // Room Wall & Curtain
+  const s1Wall = new THREE.Mesh(new THREE.BoxGeometry(10, 5, 0.3), mat(0x3a261d, 0.9));
+  s1Wall.position.set(0, 2.2, -1.8);
+  s1.add(s1Wall);
+  const s1Curtain = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.6, 0.1), mat(0x7c6a58, 0.95));
+  s1Curtain.position.set(1.2, 2.4, -1.62);
+  s1.add(s1Curtain);
+
+  // Bronze Statue on Pedestal (left background)
+  const ped = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.3, 0.6), mat(0x4a3525));
+  ped.position.set(-2.1, 0.65, -1.1);
+  const statue = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.1, 10), mat(0x8c7355, 0.4, 0.5));
+  statue.position.set(-2.1, 1.85, -1.1);
+  const stHead = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), mat(0x8c7355, 0.4, 0.5));
+  stHead.position.set(-2.1, 2.55, -1.1);
+  s1.add(ped, statue, stHead);
+
+  // Ornate Sofa
+  const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.55, 1.0), mat(0x6e5544, 0.85));
+  sofaBase.position.set(0.3, 0.3, -0.3);
+  const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.15, 0.25), mat(0x4d3121, 0.75));
+  sofaBack.position.set(0.3, 0.95, -0.75);
+  s1.add(sofaBase, sofaBack);
+
+  const bossS1 = createCharacter({
+    skin: 0xd0926b, hair: 0x161616, outfit: 0x3b2c26, shawl: true, phone: true
+  });
+  bossS1.root.position.set(0.2, 0.45, -0.2);
+  bossS1.sitPose();
+  bossS1.holdPhonePose();
+  bossS1.browL.rotation.z = -0.18;
+  bossS1.browR.rotation.z = 0.18;
+  s1.add(bossS1.root);
+
+  // =========================================================================
+  // SCENE 2 (00:04.5 - 00:10.0): DARK ROOM — MASKED HENCHMAN & CAPTIVE
+  // =========================================================================
+  const s2 = new THREE.Group();
+  scene.add(s2);
+
+  const s2Amb = new THREE.AmbientLight(0x3a4a66, 0.25);
+  const s2Spot = new THREE.SpotLight(0xdce8ff, 2.8, 15, Math.PI / 5, 0.6);
+  s2Spot.position.set(1.5, 4.0, 2.5);
+  const s2Rim = new THREE.PointLight(0xff6b35, 0.7, 8);
+  s2Rim.position.set(-2.0, 2.0, -0.5);
+  s2.add(s2Amb, s2Spot, s2Rim);
+
+  const s2Wall = new THREE.Mesh(new THREE.BoxGeometry(10, 5, 0.3), mat(0x23262b, 0.95));
+  s2Wall.position.set(0, 2.2, -2.2);
+  const s2Floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), mat(0x141619, 0.9));
+  s2Floor.rotation.x = -Math.PI / 2;
+  s2.add(s2Wall, s2Floor);
+
+  const henchS2 = createCharacter({ outfit: 0x121212, mask: true, phone: true });
+  henchS2.root.position.set(-0.9, 0, 0.8);
+  henchS2.root.rotation.y = 0.45;
+  henchS2.holdPhonePose();
+  s2.add(henchS2.root);
+
+  const captiveS2 = createCharacter({
+    skin: 0xd0926c, hair: 0x111111, longHair: true, beard: true, outfit: 0xdadada, shirt: 0xdadada
+  });
+  captiveS2.root.position.set(0.8, 0, -1.2);
+  captiveS2.root.rotation.y = -0.3;
+  captiveS2.browL.rotation.z = -0.25;
+  captiveS2.browR.rotation.z = 0.25;
+  s2.add(captiveS2.root);
+
+  // =========================================================================
+  // SCENE 3 (00:10.0 - 00:22.0): MALAYSIA HIGHWAY CONVOY & INFORMANT IN CAR
+  // =========================================================================
+  const s3Ext = new THREE.Group();
+  scene.add(s3Ext);
+
+  const s3Sun = new THREE.DirectionalLight(0xfff5e4, 1.8);
+  s3Sun.position.set(10, 18, 10);
+  s3Ext.add(new THREE.AmbientLight(0x8ec5fc, 0.7), s3Sun);
+
+  // Road
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(14, 120), mat(0x2b2e33, 0.85));
+  road.rotation.x = -Math.PI / 2;
+  s3Ext.add(road);
+
+  const laneLines = [];
+  for (let i = 0; i < 16; i++) {
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 3.2), mat(0xf2c94c, 0.5));
+    line.rotation.x = -Math.PI / 2;
+    line.position.set(0, 0.02, -40 + i * 7);
+    s3Ext.add(line);
+    laneLines.push(line);
+  }
+
+  // City Buildings & Palms (scrolling)
+  const s3Scenery = [];
+  for (let i = 0; i < 14; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const h = 8 + (i % 4) * 5;
+    const bldg = new THREE.Mesh(new THREE.BoxGeometry(5, h, 5), mat(i % 3 === 0 ? 0x3b5978 : 0x4f6d8a, 0.3, 0.4));
+    bldg.position.set(side * 11, h / 2, -50 + i * 9);
+    s3Ext.add(bldg);
+    s3Scenery.push(bldg);
+
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 4.5, 8), mat(0x5c4033));
+    const leaves = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.2, 7), mat(0x2e7d32));
+    leaves.position.y = 2.5;
+    const palm = new THREE.Group();
+    palm.add(trunk, leaves);
+    palm.position.set(side * 7.2, 2.25, -45 + i * 9);
+    s3Ext.add(palm);
+    s3Scenery.push(palm);
+  }
+
+  // Luxury 3D Sedan Builder
+  function createCar(bodyColor) {
+    const car = new THREE.Group();
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.62, 4.6), mat(bodyColor, 0.2, 0.65));
+    chassis.position.y = 0.52;
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.55, 2.3), mat(0x14171c, 0.15, 0.8));
+    cabin.position.set(0, 1.05, -0.2);
+    car.add(chassis, cabin);
+
+    const wGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 16);
+    wGeo.rotateZ(Math.PI / 2);
+    const wheels = [];
+    [[-0.95, 1.4], [0.95, 1.4], [-0.95, -1.4], [0.95, -1.4]].forEach(([x, z]) => {
+      const w = new THREE.Mesh(wGeo, mat(0x111111, 0.7));
+      w.position.set(x, 0.36, z);
+      car.add(w);
+      wheels.push(w);
+    });
+    // Headlights & Taillights
+    const hlMat = new THREE.MeshBasicMaterial({ color: 0xffffdd });
+    const tlMat = new THREE.MeshBasicMaterial({ color: 0xff1e1e });
+    [-0.65, 0.65].forEach(x => {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.08), hlMat);
+      hl.position.set(x, 0.58, 2.31);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.08), tlMat);
+      tl.position.set(x, 0.58, -2.31);
+      car.add(hl, tl);
+    });
+    return { car, wheels };
+  }
+
+  const redCar = createCar(0x9e111b);
+  redCar.car.position.set(1.8, 0, 2.5);
+  const whiteCar = createCar(0xf2f4f7);
+  whiteCar.car.position.set(-1.6, 0, -4.5);
+  s3Ext.add(redCar.car, whiteCar.car);
+
+  // Scene 3 Interior: Informant inside Car
+  const s3Int = new THREE.Group();
+  scene.add(s3Int);
+  s3Int.add(new THREE.AmbientLight(0xdcefff, 0.9));
+  const s3IntKey = new THREE.DirectionalLight(0xffffff, 1.2);
+  s3IntKey.position.set(-3, 3, 2);
+  s3Int.add(s3IntKey);
+
+  // Car Seat & Interior Frame
+  const seatBack = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 0.25), mat(0xd8cfc2, 0.6));
+  seatBack.position.set(0.2, 0.9, -0.55);
+  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.9, 2.6), mat(0x1f1e24, 0.5));
+  doorPanel.position.set(-0.95, 0.4, 0.2);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.18, 2.8), mat(0x252525));
+  roof.position.set(0, 1.95, 0.2);
+  s3Int.add(seatBack, doorPanel, roof);
+
+  // Moving trees outside car window
+  const s3WinTrees = [];
+  for (let i = 0; i < 6; i++) {
+    const tr = new THREE.Mesh(new THREE.SphereGeometry(0.8, 10, 10), mat(0x2e7d32));
+    tr.position.set(-3.2, 1.2, -6 + i * 3);
+    s3Int.add(tr);
+    s3WinTrees.push(tr);
+  }
+
+  const informantS3 = createCharacter({
+    skin: 0xdca582, hair: 0x221c18, outfit: 0x263547, vest: true, phone: true
+  });
+  informantS3.root.position.set(0.2, 0.2, -0.1);
+  informantS3.sitPose();
+  informantS3.holdPhonePose();
+  informantS3.root.rotation.y = -0.25;
+  s3Int.add(informantS3.root);
+
+  // =========================================================================
+  // SCENE 4 (00:22.0 - 00:29.0): LIVING ROOM INTERROGATION & BEGGING
+  // =========================================================================
+  const s4 = new THREE.Group();
+  scene.add(s4);
+  s4.add(new THREE.AmbientLight(0xffd2a6, 0.55));
+  const s4Key = new THREE.PointLight(0xffcf99, 1.8, 16);
+  s4Key.position.set(0, 4.2, 1.5);
+  s4.add(s4Key);
+
+  // Floor, Rug, Walls
+  const s4Floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 10), mat(0x4a3121, 0.8));
+  s4Floor.rotation.x = -Math.PI / 2;
+  const s4Rug = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 3.0), mat(0x821e1e, 0.95));
+  s4Rug.rotation.x = -Math.PI / 2;
+  s4Rug.position.set(0, 0.02, 0.2);
+  const s4BackWall = new THREE.Mesh(new THREE.BoxGeometry(12, 5, 0.3), mat(0x523424, 0.9));
+  s4BackWall.position.set(0, 2.5, -3.2);
+  const s4Win = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.2, 0.1), mat(0x9e8b74, 0.95));
+  s4Win.position.set(0, 2.4, -3.02);
+  s4.add(s4Floor, s4Rug, s4BackWall, s4Win);
+
+  // Side Sofas
+  const sofaL = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.85, 2.4), mat(0xcfc2b0, 0.8));
+  sofaL.position.set(-2.3, 0.42, 0.2);
+  const sofaR = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.85, 2.4), mat(0xcfc2b0, 0.8));
+  sofaR.position.set(2.3, 0.42, 0.2);
+  s4.add(sofaL, sofaR);
+
+  // Boss in back-center
+  const bossS4 = createCharacter({ skin: 0xd0926b, outfit: 0x3b2c26, shawl: true });
+  bossS4.root.position.set(0, 0.2, -1.6);
+  bossS4.sitPose();
+  s4.add(bossS4.root);
+
+  // Associate in white shirt on right sofa
+  const assocS4 = createCharacter({ skin: 0xd69f7a, outfit: 0xeaeaea, shirt: 0xeaeaea });
+  assocS4.root.position.set(1.9, 0.2, 0.2);
+  assocS4.root.rotation.y = -1.3;
+  assocS4.sitPose();
+  s4.add(assocS4.root);
+
+  // 4 Armed Guards standing around
+  [[-3.2, 0.5, 1.3], [-2.8, -1.2, 1.0], [3.2, 0.5, -1.3], [3.0, -1.1, -1.1]].forEach(([x, z, rot]) => {
+    const g = createCharacter({ outfit: 0x15171c, shirt: 0x15171c });
+    g.root.position.set(x, 0, z);
+    g.root.rotation.y = rot;
+    s4.add(g.root);
+  });
+
+  // Two Hooded Captives kneeling on rug
+  const beg1 = createCharacter({ outfit: 0x131313, mask: true });
+  beg1.root.position.set(-0.4, -0.32, 0.2);
+  beg1.root.rotation.y = Math.PI;
+  beg1.kneelPose();
+  const beg2 = createCharacter({ outfit: 0x181818, mask: true });
+  beg2.root.position.set(0.5, -0.32, 0.55);
+  beg2.root.rotation.y = Math.PI - 0.3;
+  beg2.kneelPose();
+  s4.add(beg1.root, beg2.root);
+
+  // =========================================================================
+  // SCENE 5 (00:29.0 - 00:44.0): MALAYSIA AIRPORT LOCKER COUNTER
+  // =========================================================================
+  const s5 = new THREE.Group();
+  scene.add(s5);
+  s5.add(new THREE.AmbientLight(0xf0f6ff, 0.85));
+  const s5Key = new THREE.DirectionalLight(0xffffff, 1.2);
+  s5Key.position.set(4, 6, 4);
+  s5.add(s5Key);
+
+  // Airport Floor & Glass Terminal Wall
+  const s5Floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), mat(0xc7b9a5, 0.35, 0.1));
+  s5Floor.rotation.x = -Math.PI / 2;
+  const s5Glass = new THREE.Mesh(new THREE.BoxGeometry(0.15, 5.5, 12), mat(0xa6cbe3, 0.15, 0.2));
+  s5Glass.position.set(4.2, 2.75, 0);
+  s5.add(s5Floor, s5Glass);
+
+  // Wooden Lockers Wall behind Officer (z = -2.4)
+  const lockerWall = new THREE.Group();
+  lockerWall.position.set(0, 0.2, -2.4);
+  const backBoard = new THREE.Mesh(new THREE.BoxGeometry(6.2, 4.2, 0.2), mat(0x4a2e19));
+  backBoard.position.y = 2.0;
+  lockerWall.add(backBoard);
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 7; c++) {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.72, 0.26), mat(0x6e472b, 0.7));
+      box.position.set(-2.4 + c * 0.82, 0.4 + r * 0.78, 0.08);
+      lockerWall.add(box);
+    }
+  }
+  s5.add(lockerWall);
+
+  // Counter Desk between Hero and Officer
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.05, 0.75), mat(0xd8cfc4, 0.4));
+  counter.position.set(0, 0.525, -0.35);
+  s5.add(counter);
+
+  // Hero (Shehzad) in Camel Blazer
+  const heroS5 = createCharacter({
+    skin: 0xdfaa86, hair: 0x141414, longHair: true, beard: true,
+    outfit: 0xa67846, shirt: 0xffffff, bagStrap: true
+  });
+  heroS5.root.position.set(0, 0, 1.4);
+  heroS5.root.rotation.y = Math.PI; // Facing Officer
+  s5.add(heroS5.root);
+
+  // Malaysian Airport Officer
+  const officerS5 = createCharacter({
+    skin: 0xd19f7e, hair: 0x181818, outfit: 0xa8bbd0, shirt: 0xa8bbd0, beret: true, tie: true
+  });
+  officerS5.root.position.set(0, 0, -1.35);
+  s5.add(officerS5.root);
+
+  // =========================================================================
+  // SCENE 6 (00:44.0 - 01:00.0): AIRPORT LOUNGE, TWIN TOWERS & CARD STEAL
+  // =========================================================================
+  const s6 = new THREE.Group();
+  scene.add(s6);
+  s6.add(new THREE.AmbientLight(0xd9ecff, 0.85));
+  const s6Key = new THREE.DirectionalLight(0xfff8ee, 1.15);
+  s6Key.position.set(2, 5, 4);
+  s6.add(s6Key);
+
+  // Sky & Petronas Twin Towers outside huge glass windows
+  const skyPlane = new THREE.Mesh(new THREE.PlaneGeometry(36, 18), new THREE.MeshBasicMaterial({ color: 0x89b4cf }));
+  skyPlane.position.set(0, 4.5, -14);
+  s6.add(skyPlane);
+
+  function makeTower(x) {
+    const t = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 7.5, 12), mat(0x526e82, 0.4, 0.5));
+    base.position.y = 3.75;
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.2, 10), mat(0x526e82, 0.4, 0.5));
+    spire.position.y = 8.6;
+    t.add(base, spire);
+    t.position.set(x, -1.0, -11.5);
+    return t;
+  }
+  s6.add(makeTower(3.2), makeTower(5.1));
+  const skyBridge = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.25, 0.25), mat(0x466073));
+  skyBridge.position.set(4.15, 2.8, -11.5);
+  s6.add(skyBridge);
+
+  // Window Mullions
+  [-3.8, -0.8, 2.2, 5.2].forEach(x => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.14, 10, 0.14), mat(0x1f2429));
+    m.position.set(x, 3, -4.5);
+    s6.add(m);
+  });
+
+  // Red Airport Lounge Bench
+  const benchSeat = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 0.95), mat(0xa31b24, 0.4, 0.35));
+  benchSeat.position.set(0, 0.52, 0);
+  const benchBack = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.85, 0.12), mat(0x8f161e, 0.4, 0.35));
+  benchBack.position.set(0, 0.95, -0.46);
+  const benchRail = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.08, 0.08), mat(0xd0d4d8, 0.2, 0.8));
+  benchRail.position.set(0, 0.52, 0.48);
+  s6.add(benchSeat, benchBack, benchRail);
+
+  // Black Leather Bag on left side of seat
+  const bag = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.26), mat(0x171717, 0.5));
+  bag.position.set(-0.95, 0.80, -0.05);
+  bag.rotation.y = 0.2;
+  s6.add(bag);
+
+  // Access Card lying on the red seat
+  const card = new THREE.Group();
+  const cardBody = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.012, 0.15), mat(0xdcf5f2, 0.2, 0.4));
+  const cardStripe = new THREE.Mesh(new THREE.BoxGeometry(0.242, 0.014, 0.038), mat(0x00695c, 0.3));
+  cardStripe.position.z = -0.04;
+  card.add(cardBody, cardStripe);
+  card.position.set(-0.18, 0.60, 0.12);
+  card.rotation.y = 0.15;
+  s6.add(card);
+
+  // Hero sitting on right side of red bench
+  const heroS6 = createCharacter({
+    skin: 0xdfaa86, hair: 0x141414, longHair: true, beard: true,
+    outfit: 0xa67846, shirt: 0xffffff
+  });
+  heroS6.root.position.set(0.85, 0.45, 0.05);
+  heroS6.sitPose();
+  s6.add(heroS6.root);
+
+  // Detailed Close-up Articulated Hand for grabbing the card (00:53.5 - 01:00)
+  const grabHand = new THREE.Group();
+  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.9, 14), mat(0xa67846, 0.7));
+  sleeve.rotation.z = Math.PI / 2;
+  sleeve.position.x = 0.58;
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.10, 0.10, 14), mat(0xffffff, 0.5));
+  cuff.rotation.z = Math.PI / 2;
+  cuff.position.x = 0.12;
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.15), mat(0xdfaa86, 0.55));
+  palm.position.x = -0.02;
+  grabHand.add(sleeve, cuff, palm);
+
+  // Fingers + Thumb
+  const fingers = [];
+  for (let i = 0; i < 4; i++) {
+    const f = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.028), mat(0xdfaa86, 0.55));
+    f.position.set(-0.15, -0.01, -0.055 + i * 0.036);
+    grabHand.add(f);
+    fingers.push(f);
+  }
+  const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.03, 0.032), mat(0xdfaa86, 0.55));
+  thumb.position.set(-0.08, -0.03, 0.09);
+  thumb.rotation.y = -0.5;
+  grabHand.add(thumb);
+
+  grabHand.position.set(1.2, 0.72, 0.15);
+  s6.add(grabHand);
+
+  // --- HELPER: TOGGLE ACTIVE SCENE ---
+  const allGroups = [s1, s2, s3Ext, s3Int, s4, s5, s6];
+  function showOnly(grp, bgHex) {
+    allGroups.forEach(g => g.visible = (g === grp));
+    scene.background = new THREE.Color(bgHex);
+  }
+
+  // --- MAIN ANIMATION LOOP ---
+  function updateSubtitle(t) {
+    const sub = SUBTITLES.find(s => t >= s.start && t <= s.end);
+    if (sub) {
+      subBox.textContent = sub.text;
+      subBox.style.display = 'block';
+    } else {
+      subBox.style.display = 'none';
+    }
+  }
+
+  function animate(now) {
+    if (!playing) return;
+    if (!startTime) startTime = now;
+    const t = (now - startTime) / 1000;
+
+    if (t >= DURATION) {
+      playing = false;
+      subBox.style.display = 'none';
+      overlay.style.display = 'flex';
+      playBtn.textContent = '↻ Replay Part 1 (3D Animation)';
+      return;
+    }
+
+    updateSubtitle(t);
+
+    // ----------------------------------------------------
+    // 00:00 - 00:04.5 : SCENE 1 (Boss on Sofa)
+    // ----------------------------------------------------
+    if (t < 4.5) {
+      showOnly(s1, 0x160f0c);
+      const p = t / 4.5;
+      camera.position.set(0.25 - p * 0.15, 1.55, 2.35 - p * 0.55);
+      camera.lookAt(0.2, 1.48, -0.2);
+      bossS1.animateTalk(t, t < 4.3);
+      bossS1.headGroup.rotation.y = Math.sin(t * 1.6) * 0.12;
+      bossS1.headGroup.rotation.x = Math.sin(t * 2.2) * 0.05;
+    }
+    // ----------------------------------------------------
+    // 00:04.5 - 00:10.0 : SCENE 2 (Dark Hideout)
+    // ----------------------------------------------------
+    else if (t < 10.0) {
+      showOnly(s2, 0x090b0f);
+      henchS2.animateTalk(t, true);
+      captiveS2.animateTalk(t, false);
+
+      if (t < 6.2 || t > 8.2) {
+        // Masked Henchman shot
+        camera.position.set(-0.2, 1.65, 2.5);
+        camera.lookAt(-0.85, 1.62, 0.7);
+        henchS2.headGroup.rotation.y = Math.sin(t * 3) * 0.15;
+      } else {
+        // Dramatic Captive Close-Up Glare
+        const lp = (t - 6.2) / 2.0;
+        camera.position.set(0.55, 1.72, 0.05 - lp * 0.25);
+        camera.lookAt(0.8, 1.68, -1.2);
+        captiveS2.headGroup.rotation.y = -0.35 + lp * 0.45;
+      }
+    }
+    // ----------------------------------------------------
+    // 00:10.0 - 00:13.8 : SCENE 3A (Malaysia Highway Convoy)
+    // ----------------------------------------------------
+    else if (t < 13.8) {
+      showOnly(s3Ext, 0x7cb9e8);
+      const speed = 28;
+      laneLines.forEach(l => {
+        l.position.z = ((l.position.z - 0.55 + 40) % 112) - 40;
+      });
+      s3Scenery.forEach(o => {
+        o.position.z -= 0.55;
+        if (o.position.z < -55) o.position.z += 126;
+      });
+      redCar.wheels.forEach(w => w.rotation.x += 0.35);
+      whiteCar.wheels.forEach(w => w.rotation.x += 0.35);
+      redCar.car.position.y = Math.sin(t * 18) * 0.015;
+      whiteCar.car.position.y = Math.cos(t * 18) * 0.015;
+
+      const lp = (t - 10.0) / 3.8;
+      if (t < 11.8) {
+        // High angled drone shot
+        camera.position.set(-4.5 + lp * 2, 5.2, -9.5);
+        camera.lookAt(0.5, 0.8, 0.5);
+      } else {
+        // Low sleek side-front tracking shot
+        camera.position.set(5.2, 1.45, 5.5 - lp * 2.0);
+        camera.lookAt(0.8, 0.8, 0.5);
+      }
+    }
+    // ----------------------------------------------------
+    // 00:13.8 - 00:19.8 : SCENE 3B (Informant inside Car)
+    // ----------------------------------------------------
+    else if (t < 19.8) {
+      showOnly(s3Int, 0x8cc3e8);
+      s3WinTrees.forEach(tr => {
+        tr.position.z -= 0.45;
+        if (tr.position.z < -7) tr.position.z += 18;
+      });
+      const shake = Math.sin(t * 22) * 0.008;
+      camera.position.set(-0.35, 1.42 + shake, 1.55);
+      camera.lookAt(0.18, 1.38, -0.1);
+      informantS3.animateTalk(t, true);
+      informantS3.headGroup.rotation.y = -0.15 + Math.sin(t * 1.8) * 0.14;
+    }
+    // ----------------------------------------------------
+    // 00:19.8 - 00:22.0 : SCENE 3C (Cars Speeding Past City)
+    // ----------------------------------------------------
+    else if (t < 22.0) {
+      showOnly(s3Ext, 0x7cb9e8);
+      laneLines.forEach(l => { l.position.z = ((l.position.z - 0.65 + 40) % 112) - 40; });
+      s3Scenery.forEach(o => { o.position.z -= 0.65; if (o.position.z < -55) o.position.z += 126; });
+      redCar.wheels.forEach(w => w.rotation.x += 0.42);
+      whiteCar.wheels.forEach(w => w.rotation.x += 0.42);
+
+      camera.position.set(3.2, 0.85, 6.2);
+      camera.lookAt(0.8, 0.75, 0.5);
+    }
+    // ----------------------------------------------------
+    // 00:22.0 - 00:29.0 : SCENE 4 (Living Room Interrogation)
+    // ----------------------------------------------------
+    else if (t < 29.0) {
+      showOnly(s4, 0x261810);
+      const tremor = Math.sin(t * 28) * 0.035;
+      beg1.torsoGroup.rotation.z = tremor;
+      beg1.torsoGroup.rotation.x = 0.42 + Math.abs(Math.sin(t * 8)) * 0.18;
+      beg2.torsoGroup.rotation.z = -tremor;
+      bossS4.animateTalk(t, false);
+
+      if (t < 24.0) {
+        // Wide establishing room shot
+        camera.position.set(0, 2.2, 5.2 - (t - 22) * 0.2);
+        camera.lookAt(0, 1.0, -0.4);
+      } else if (t < 26.2) {
+        // Close-up of kneeling begging captive
+        camera.position.set(-1.3, 1.35, 1.5);
+        camera.lookAt(-0.35, 0.95, 0.2);
+      } else if (t < 27.8) {
+        // Close-up of Boss leaning forward angrily
+        bossS4.torsoGroup.rotation.x = 0.22;
+        camera.position.set(0.4, 1.48, -0.1);
+        camera.lookAt(0, 1.35, -1.6);
+      } else {
+        // Wide shot as Boss rises
+        bossS4.root.position.y = 0.05;
+        bossS4.leftLeg.rotation.x = -0.3;
+        bossS4.rightLeg.rotation.x = -0.3;
+        camera.position.set(0, 2.1, 4.9);
+        camera.lookAt(0, 1.1, -0.5);
+      }
+    }
+    // ----------------------------------------------------
+    // 00:29.0 - 00:44.0 : SCENE 5 (Malaysia Airport Locker Counter)
+    // ----------------------------------------------------
+    else if (t < 44.0) {
+      showOnly(s5, 0xc7d6e2);
+      const officerSpeaking = (t < 31.3) || (t >= 34.4);
+      const heroSpeaking = (t >= 31.3 && t < 34.4);
+
+      heroS5.animateTalk(t, heroSpeaking);
+      officerS5.animateTalk(t, officerSpeaking);
+
+      // Hero walks up to counter during 29.0 - 30.8
+      if (t < 30.8) {
+        const wp = (t - 29.0) / 1.8;
+        heroS5.root.position.z = 2.4 - wp * 1.45;
+        heroS5.leftLeg.rotation.x = Math.sin(t * 10) * 0.4;
+        heroS5.rightLeg.rotation.x = -Math.sin(t * 10) * 0.4;
+      } else {
+        heroS5.root.position.z = 0.95;
+        heroS5.leftLeg.rotation.x = 0;
+        heroS5.rightLeg.rotation.x = 0;
+      }
+
+      if (t < 34.4) {
+        // Hero view (over Officer's shoulder)
+        camera.position.set(-0.55, 1.72, -0.55);
+        camera.lookAt(0, 1.65, heroS5.root.position.z);
+        heroS5.headGroup.rotation.y = Math.sin(t * 1.5) * 0.06;
+      } else if (t < 37.8) {
+        // Officer speaking & shaking head politely
+        camera.position.set(0.5, 1.72, 0.35);
+        camera.lookAt(0, 1.66, -1.35);
+        officerS5.headGroup.rotation.y = Math.sin(t * 4.5) * 0.16;
+      } else if (t < 41.5) {
+        // Hero close-up: intense suspicious reaction
+        const rp = (t - 37.8) / 3.7;
+        camera.position.set(-0.22, 1.70, -0.05 + rp * 0.12);
+        camera.lookAt(0, 1.68, 0.95);
+        heroS5.browL.rotation.z = -0.15;
+        heroS5.browR.rotation.z = 0.15;
+        heroS5.headGroup.rotation.y = -0.12 + rp * 0.22;
+      } else {
+        // Back to Officer finishing apology
+        camera.position.set(0.55, 1.72, 0.4);
+        camera.lookAt(0, 1.66, -1.35);
+        officerS5.headGroup.rotation.y = Math.sin(t * 3.5) * 0.12;
+      }
+    }
+    // ----------------------------------------------------
+    // 00:44.0 - 01:00.0 : SCENE 6 (Lounge, Twin Towers & Card Steal)
+    // ----------------------------------------------------
+    else {
+      showOnly(s6, 0x89b4cf);
+      const lt = t - 44.0;
+      heroS6.animateTalk(t, false);
+
+      if (lt < 3.8) {
+        // 44.0 - 47.8: Hero notices Access Card on the red seat
+        grabHand.visible = false;
+        card.position.set(-0.18, 0.60, 0.12);
+        const zp = lt / 3.8;
+        camera.position.set(0.15, 1.45 - zp * 0.25, 1.65 - zp * 0.45);
+        camera.lookAt(-0.22, 0.62, 0.08);
+        heroS6.headGroup.rotation.y = -0.6;
+        heroS6.headGroup.rotation.x = 0.3;
+      } else if (lt < 9.8) {
+        // 47.8 - 53.8: Hero in front of Petronas Twin Towers checking surroundings
+        grabHand.visible = false;
+        camera.position.set(0.55, 1.56, 1.65);
+        camera.lookAt(0.95, 1.50, -0.2);
+
+        // Looks left, then cautiously right, then back down
+        if (lt < 6.0) {
+          heroS6.headGroup.rotation.y = -0.45;
+          heroS6.headGroup.rotation.x = 0.05;
+        } else if (lt < 8.2) {
+          heroS6.headGroup.rotation.y = 0.45;
+          heroS6.headGroup.rotation.x = 0.02;
+        } else {
+          heroS6.headGroup.rotation.y = -0.25;
+          heroS6.headGroup.rotation.x = 0.18;
+        }
+      } else {
+        // 53.8 - 60.0: Close-up articulated 3D hand smoothly stealing the card!
+        grabHand.visible = true;
+        camera.position.set(-0.15, 1.38, 1.25);
+        camera.lookAt(-0.18, 0.60, 0.12);
+
+        const gp = Math.min(1, (lt - 9.8) / 5.2);
+        if (gp < 0.45) {
+          // Hand slides in smoothly from right
+          const p = gp / 0.45;
+          const ease = 1 - Math.pow(1 - p, 3);
+          grabHand.position.set(0.85 - ease * 0.90, 0.72 - ease * 0.08, 0.12);
+          fingers.forEach(f => f.rotation.z = 0.1);
+          card.position.set(-0.18, 0.60, 0.12);
+        } else if (gp < 0.62) {
+          // Fingers pinch/grab the card
+          const p = (gp - 0.45) / 0.17;
+          grabHand.position.set(-0.05, 0.64, 0.12);
+          fingers.forEach(f => f.rotation.z = 0.1 + p * 0.45);
+          card.position.set(-0.18, 0.60 + p * 0.02, 0.12);
+        } else {
+          // Pulls the card away cleanly!
+          const p = (gp - 0.62) / 0.38;
+          const ease = p * p;
+          const xMove = ease * 1.15;
+          grabHand.position.set(-0.05 + xMove, 0.64 + ease * 0.18, 0.12 + ease * 0.25);
+          card.position.set(-0.18 + xMove, 0.62 + ease * 0.18, 0.12 + ease * 0.25);
+          card.rotation.z = -ease * 0.25;
+        }
+      }
+    }
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(animate);
+  }
+
+  overlay.addEventListener('click', () => {
+    overlay.style.display = 'none';
+    if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+    startTime = null;
+    playing = true;
+    requestAnimationFrame(animate);
+  });
+})();
+</script>
+</body>
+</html>

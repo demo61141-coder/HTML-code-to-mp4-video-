@@ -1,0 +1,86 @@
+<resources>
+    <string name="app_name">HTML2MP4 Studio</string>
+
+    <!-- Navigation -->
+    <string name="nav_studio">স্টুডিও</string>
+    <string name="nav_exports">ভিডিও</string>
+    <string name="nav_settings">সেটিংস</string>
+
+    <!-- Studio Header & Actions -->
+    <string name="studio_subtitle">দ্রুত অফলাইন HTML → MP4 কনভার্টার ও স্টুডিও</string>
+    <string name="action_add_html">HTML ফাইল যোগ করুন</string>
+    <string name="action_add_multiple_hint">একসাথে একাধিক .html ফাইল সিলেক্ট করুন</string>
+    <string name="action_load_demo">স্যাম্পল পার্ট ১+২ লোড করুন</string>
+    <string name="action_load_audio_demo">অডিওসহ স্যাম্পল লোড করুন</string>
+    <string name="action_clear_queue">সব মুছুন</string>
+    <string name="action_render_merged">সব জোড়া দিয়ে MP4 বানান</string>
+    <string name="action_render_single">MP4 তৈরি ও অটো-সেভ করুন</string>
+    <string name="action_render_separate">আলাদা MP4 হিসেবে বানান</string>
+    <string name="action_cancel_render">বাতিল করুন</string>
+    <string name="action_preview">প্রিভিউ</string>
+    <string name="action_attach_audio">অডিও যোগ</string>
+    <string name="action_change_audio">অডিও বদলান</string>
+    <string name="action_remove_audio">অডিও সরান</string>
+    <string name="action_move_up">উপরে নিন</string>
+    <string name="action_move_down">নিচে নিন</string>
+    <string name="action_delete_clip">ক্লিপ মুছুন</string>
+    <string name="action_edit_duration">সময় সম্পাদনা</string>
+
+    <!-- Stitch Modes & Presets -->
+    <string name="section_queue">রেন্ডার কিউ (ক্রমানুসারে জোড়া হবে)</string>
+    <string name="section_output_mode">আউটপুট মোড</string>
+    <string name="mode_merge_single">একটার পর একটা জোড়া (১টি MP4)</string>
+    <string name="mode_separate_files">প্রতিটি আলাদা MP4</string>
+    <string name="section_render_profile">কোয়ালিটি ও স্পিড প্রিসেট</string>
+    <string name="preset_turbo_480">480p টার্বো (সবচেয়ে দ্রুত)</string>
+    <string name="preset_hd_720">720p HD (ব্যালেন্সড)</string>
+    <string name="preset_fhd_1080">1080p Full HD</string>
+    <string name="label_fps">ফ্রেম রেট (FPS)</string>
+    <string name="label_master_audio">পুরো ভিডিওর জন্য কমন অডিও (ঐচ্ছিক)</string>
+    <string name="label_no_master_audio">HTML এর নিজস্ব অডিও ব্যবহার হবে</string>
+    <string name="label_embedded_audio">এম্বেডেড অডিও আছে</string>
+    <string name="label_custom_audio">কাস্টম অডিও যুক্ত</string>
+    <string name="label_silent_clip">অডিও নেই (নীরব)</string>
+    <string name="label_engine_2d">2D Canvas</string>
+    <string name="label_engine_3d">WebGL / 3D</string>
+
+    <!-- Empty State -->
+    <string name="empty_queue_title">HTML অ্যানিমেশন ফাইল যোগ করুন</string>
+    <string name="empty_queue_desc">স্ক্রিন রেকর্ড ছাড়াই ভার্চুয়াল-ক্লক ইঞ্জিনে দ্রুত MP4 তৈরি হবে এবং গ্যালারিতে অটো-সেভ হবে। একসাথে একাধিক পার্ট সিলেক্ট করলে অটো জোড়া হয়ে ১টি ভিডিও তৈরি হবে।</string>
+
+    <!-- Render Telemetry & Background Notification -->
+    <string name="render_status_preparing">রেন্ডার ইঞ্জিন প্রস্তুত হচ্ছে…</string>
+    <string name="render_status_encoding">দ্রুত ব্যাকগ্রাউন্ড রেন্ডার চলছে</string>
+    <string name="render_status_muxing">অডিও ও MP4 ফাইনাল হচ্ছে…</string>
+    <string name="render_status_saving">গ্যালারিতে অটো-সেভ হচ্ছে…</string>
+    <string name="render_bg_hint">আপনি এখন অ্যাপ মিনিমাইজ করে অন্য কাজ করতে পারবেন — ব্যাকগ্রাউন্ডে রেন্ডার চলবে ও অটো-সেভ হবে।</string>
+    <string name="render_complete_title">MP4 তৈরি ও অটো-সেভ সম্পন্ন!</string>
+    <string name="render_error_title">রেন্ডারে সমস্যা হয়েছে</string>
+    <string name="notification_channel_name">ব্যাকগ্রাউন্ড ভিডিও রেন্ডার</string>
+    <string name="notification_channel_desc">HTML থেকে MP4 কনভার্সন ও অটো-সেভ এর অগ্রগতি দেখায়</string>
+    <string name="notification_complete_title">MP4 অটো-সেভ সম্পন্ন</string>
+
+    <!-- Exports Screen -->
+    <string name="exports_title">অটো-সেভড MP4 ভিডিও</string>
+    <string name="exports_subtitle">Movies/HTML2MP4 ফোল্ডারে সংরক্ষিত</string>
+    <string name="exports_empty_title">এখনো কোনো MP4 তৈরি হয়নি</string>
+    <string name="exports_empty_desc">স্টুডিও ট্যাব থেকে HTML ফাইল রেন্ডার করলে এখানে অটো-সেভড ভিডিওগুলো দেখতে, প্লে করতে ও শেয়ার করতে পারবেন।</string>
+    <string name="action_play_video">প্লে করুন</string>
+    <string name="action_share_video">শেয়ার</string>
+    <string name="action_delete_video">মুছুন</string>
+
+    <!-- Preview & Settings -->
+    <string name="preview_title">লাইভ HTML প্রিভিউ</string>
+    <string name="action_close">বন্ধ করুন</string>
+    <string name="settings_title">ইঞ্জিন ও অটো-সেভ সেটিংস</string>
+    <string name="settings_auto_save_title">গ্যালারি অটো-সেভ</string>
+    <string name="settings_auto_save_desc">রেন্ডার শেষ হওয়া মাত্র Movies/HTML2MP4 ফোল্ডারে স্বয়ংক্রিয়ভাবে MP4 সেভ হয়।</string>
+    <string name="settings_virtual_clock_title">ভার্চুয়াল-ক্লক টার্বো ইঞ্জিন</string>
+    <string name="settings_virtual_clock_desc">স্ক্রিন রেকর্ডিং এর মতো রিয়েল-টাইমে অপেক্ষা না করে requestAnimationFrame ও অডিও ক্লক দ্রুত স্টেপ করে হার্ডওয়্যার H.264 এনকোডার দিয়ে MP4 তৈরি করে।</string>
+    <string name="settings_github_title">GitHub Actions দিয়ে APK বিল্ড</string>
+    <string name="settings_github_desc">এই প্রজেক্টে .github/workflows/build-apk.yml যুক্ত করা আছে। GitHub-এ পুশ করলেই Actions ট্যাব থেকে সরাসরি ইনস্টলযোগ্য Android APK ডাউনলোড করতে পারবেন।</string>
+    <string name="dialog_duration_title">ক্লিপের সময়কাল (সেকেন্ড)</string>
+    <string name="dialog_duration_hint">যেমন: 60 বা 15.5</string>
+    <string name="action_save">সেভ করুন</string>
+    <string name="action_cancel">বাতিল</string>
+</resources>

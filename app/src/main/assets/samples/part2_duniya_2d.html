@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Part 2 (01:00 - 02:00)</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@700&display=swap');
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center}
+  canvas{width:100vw;height:56.25vw;max-height:100vh;max-width:177.78vh;display:block;background:#000}
+  #playBtn{
+    position:fixed;z-index:10;width:92px;height:92px;border-radius:50%;
+    border:3px solid rgba(255,255,255,0.85);background:rgba(215,24,32,0.92);
+    color:#fff;font-size:36px;cursor:pointer;display:flex;align-items:center;justify-content:center;
+    padding-left:6px;box-shadow:0 0 36px rgba(215,24,32,0.7);transition:transform .15s;
+  }
+  #playBtn:active{transform:scale(0.92)}
+</style>
+</head>
+<body>
+<button id="playBtn" aria-label="Play">▶</button>
+<canvas id="c" width="1280" height="720"></canvas>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const playBtn = document.getElementById('playBtn');
+  const W = 1280, H = 720, DURATION = 60.0;
+
+  // =========================================================================
+  // CAST BIBLE (PART 1 PRESERVED + PART 2 NEW CHARACTERS ADDED)
+  // =========================================================================
+  const CAST = {
+    BOSS: {
+      id:'BOSS', skin:'#d69b74', skinShade:'#b0734d', hair:'#17171a',
+      hairStyle:'slickedBack', beard:false, mustache:false, ageLines:true,
+      jacket:'#d8cfc4', shirt:'#e8e0d5', shawl:'#b8a99a', shawlShade:'#8e7e6f',
+      watchGold:true, build:{w:1.08, h:1.0}
+    },
+    HENCHMAN: {
+      id:'HENCHMAN', skin:'#c48a64', skinShade:'#986240', hair:'#111',
+      mask:true, jacket:'#121419', shirt:'#0b0d11', build:{w:1.02, h:1.0}
+    },
+    CAPTIVE: {
+      id:'CAPTIVE', skin:'#d39670', skinShade:'#a86d49', hair:'#121215',
+      hairStyle:'messyLong', beard:true, mustache:true,
+      jacket:'#e6e8ec', shirt:'#e6e8ec', build:{w:0.96, h:1.0}
+    },
+    INFORMANT: {
+      id:'INFORMANT', skin:'#dfa783', skinShade:'#b9805d', hair:'#231c18',
+      hairStyle:'receding', beard:false, mustache:false,
+      jacket:'#273647', vest:'#175c43', shirt:'#223142', build:{w:1.05, h:0.98}
+    },
+    ASSOC: {
+      id:'ASSOC', skin:'#cf916a', skinShade:'#a36844', hair:'#1a1a1f',
+      hairStyle:'shortSide', beard:false, mustache:true, ageLines:true,
+      jacket:'#f0f2f5', shirt:'#15171c', build:{w:1.04, h:1.0}
+    },
+    GUARD: {
+      id:'GUARD', skin:'#c88e69', skinShade:'#9e6745', hair:'#16161a',
+      hairStyle:'short', beard:true, mustache:true,
+      jacket:'#181a20', shirt:'#12141a', build:{w:1.06, h:1.03}
+    },
+    HERO: {
+      id:'HERO', skin:'#e0aa84', skinShade:'#ba815c', hair:'#131317',
+      hairStyle:'heroSweep', beard:true, mustache:true,
+      jacket:'#a97742', jacketShade:'#82572b', shirt:'#f4f6f8',
+      bagStrap:true, ringSilver:true, gloves:'#5c5942', build:{w:0.98, h:1.02}
+    },
+    OFFICER: {
+      id:'OFFICER', skin:'#d5a281', skinShade:'#b07d5c', hair:'#17171b',
+      hairStyle:'short', beard:false, mustache:false,
+      beret:true, tie:true, epaulets:true,
+      jacket:'#b2c4d6', jacketShade:'#8da2b8', shirt:'#b2c4d6', build:{w:0.97, h:0.99}
+    },
+    // --- NEW IN PART 2 ---
+    OLD_OFFICER: {
+      id:'OLD_OFFICER', skin:'#d9a787', skinShade:'#b58262', hair:'#c4c7cc',
+      hairStyle:'short', beard:false, mustache:false, ageLines:true,
+      beret:false, tie:true, epaulets:true,
+      jacket:'#b2c4d6', jacketShade:'#8da2b8', shirt:'#b2c4d6', build:{w:1.02, h:0.98}
+    },
+    CHIEF_OFFICER: {
+      id:'CHIEF_OFFICER', skin:'#c98e68', skinShade:'#9e6744', hair:'#16161a',
+      hairStyle:'short', beard:false, mustache:true,
+      peakedCap:true, tie:true, epaulets:true,
+      jacket:'#141c2e', jacketShade:'#0d1320', shirt:'#141c2e', build:{w:1.06, h:1.02}
+    },
+    PORT_BOSS: {
+      id:'PORT_BOSS', skin:'#d49a73', skinShade:'#ad734d', hair:'#18181c',
+      hairStyle:'slickedBack', beard:true, mustache:true, sunglasses:true,
+      jacket:'#1a1e24', shirt:'#f0f2f5', floralShirt:true, build:{w:1.06, h:1.0}
+    },
+    DEPUTY_1: {
+      id:'DEPUTY_1', skin:'#d89f79', skinShade:'#b07854', hair:'#151518',
+      hairStyle:'heroSweep', beard:true, mustache:true,
+      jacket:'#20242c', jacketShade:'#14171d', shirt:'#2b303a', build:{w:0.98, h:1.0}
+    },
+    BEARD_GOON: {
+      id:'BEARD_GOON', skin:'#b87c58', skinShade:'#8c5636', hair:'#111114',
+      hairStyle:'messyLong', longBeard:true, mustache:true, silverChain:true,
+      jacket:'#17191f', jacketShade:'#0e1014', shirt:'#111318', build:{w:1.06, h:1.03}
+    }
+  };
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, p) => a + (b - a) * clamp(p, 0, 1);
+  const easeOut = p => 1 - Math.pow(1 - clamp(p, 0, 1), 3);
+  const easeInOut = p => { p = clamp(p, 0, 1); return p < 0.5 ? 2*p*p : 1 - Math.pow(-2*p+2, 2)/2; };
+
+  function drawVignette(a = 0.42) {
+    const g = ctx.createRadialGradient(W/2, H/2, H*0.33, W/2, H/2, W*0.66);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, `rgba(0,0,0,${a})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Pre-seeded glass shards & gold sparkles (deterministic for smooth 60fps)
+  const SHARDS = Array.from({length: 55}, (_, i) => ({
+    x: ((i * 197) % 1280), y: ((i * 113) % 720),
+    vx: (((i * 37) % 200) - 100) * 3.2, vy: (((i * 53) % 200) - 120) * 2.8,
+    sz: 10 + (i % 5) * 9, rot: (i * 0.7) % 6.28, vr: ((i % 7) - 3) * 2.1
+  }));
+  const SPARKS = Array.from({length: 80}, (_, i) => ({
+    ang: (i / 80) * Math.PI * 2 + (i % 5) * 0.12,
+    spd: 120 + (i % 9) * 65,
+    sz: 2 + (i % 4) * 2.5,
+    delay: (i % 10) * 0.04
+  }));
+
+  // =========================================================================
+  // VECTOR CHARACTER RENDERER (USES CAST ONLY)
+  // =========================================================================
+  function drawChar(x, y, scale, c, opts = {}) {
+    const {
+      t = 0, facing = 1, talking = false, emotion = 'neutral',
+      headTurn = 0, headTilt = 0, armL = 0, armR = 0,
+      walk = 0, run = 0, lookX = 0, lookY = 0,
+      holdBaton = false, holdPistol = false, hasGloves = false,
+      bagStrapOverride = null, backView = false, leaning = 0
+    } = opts;
+
+    const bw = c.build ? c.build.w : 1;
+    const bh = c.build ? c.build.h : 1;
+    const showStrap = bagStrapOverride !== null ? bagStrapOverride : !!c.bagStrap;
+    const handCol = (hasGloves && c.gloves) ? c.gloves : c.skin;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(leaning);
+    ctx.scale(scale * facing * bw, scale * bh);
+
+    const breathe = Math.sin(t * 2.8 + x * 0.01) * 2.3;
+    const strideFreq = run ? 15 : walk ? 9.5 : 0;
+    const bob = strideFreq ? Math.abs(Math.sin(t * strideFreq)) * (run ? 11 : 6) : 0;
+    ctx.translate(0, -bob);
+
+    // Back hair
+    if (!c.mask && (c.hairStyle === 'heroSweep' || c.hairStyle === 'messyLong')) {
+      ctx.save();
+      ctx.translate(headTurn * 9, -124 + breathe);
+      ctx.rotate(headTilt);
+      ctx.fillStyle = c.hair;
+      ctx.beginPath();
+      if (c.hairStyle === 'heroSweep') {
+        ctx.moveTo(-48, -28); ctx.quadraticCurveTo(-58, 20, -44, 54);
+        ctx.lineTo(44, 48); ctx.quadraticCurveTo(54, 12, 44, -28);
+      } else {
+        ctx.moveTo(-54, -22); ctx.quadraticCurveTo(-68, 28, -50, 66);
+        ctx.lineTo(50, 62); ctx.quadraticCurveTo(64, 24, 50, -24);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+
+    // Legs
+    const legSw = strideFreq ? Math.sin(t * strideFreq) * (run ? 34 : 18) : 0;
+    ctx.fillStyle = c.id === 'HERO' ? '#8c6234' : '#14171f';
+    ctx.strokeStyle = '#090b0f'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(-42 + legSw*0.45, 118, 36, 150, 14); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(6 - legSw*0.45, 118, 36, 150, 14); ctx.fill(); ctx.stroke();
+
+    // Torso
+    ctx.save();
+    ctx.translate(0, breathe);
+
+    ctx.fillStyle = c.floralShirt ? '#151920' : c.jacket;
+    ctx.strokeStyle = '#101014'; ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(-72, 18); ctx.quadraticCurveTo(-82, 76, -66, 146);
+    ctx.lineTo(66, 146); ctx.quadraticCurveTo(82, 76, 72, 18);
+    ctx.quadraticCurveTo(44, -14, 0, -14); ctx.quadraticCurveTo(-44, -14, -72, 18);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Floral patterned shirt for PORT_BOSS
+    if (c.floralShirt) {
+      ctx.fillStyle = '#e8edf2';
+      for (let fy = 12; fy < 132; fy += 28) {
+        for (let fx = -48; fx <= 48; fx += 32) {
+          ctx.beginPath();
+          ctx.ellipse(fx + (fy%20)*0.4, fy, 10, 5, (fx+fy)*0.1, 0, Math.PI*2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Cel shading on torso
+    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    ctx.beginPath();
+    ctx.moveTo(-72, 18); ctx.quadraticCurveTo(-82, 76, -66, 146);
+    ctx.lineTo(-20, 146); ctx.quadraticCurveTo(-32, 72, -24, -10);
+    ctx.closePath(); ctx.fill();
+
+    if (!backView && !c.floralShirt) {
+      ctx.fillStyle = c.shirt;
+      ctx.beginPath(); ctx.moveTo(-26,-12); ctx.lineTo(26,-12); ctx.lineTo(0,72); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#222'; ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-26,-12); ctx.lineTo(-34,18); ctx.lineTo(-8,24);
+      ctx.moveTo(26,-12); ctx.lineTo(34,18); ctx.lineTo(8,24);
+      ctx.stroke();
+
+      if (c.jacketShade && !c.epaulets) {
+        ctx.fillStyle = c.jacketShade;
+        ctx.beginPath(); ctx.moveTo(-28,-10); ctx.lineTo(-47,22); ctx.lineTo(-10,76); ctx.lineTo(-22,12); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(28,-10); ctx.lineTo(47,22); ctx.lineTo(10,76); ctx.lineTo(22,12); ctx.closePath(); ctx.fill();
+      }
+      if (c.silverChain) {
+        ctx.strokeStyle = '#cfd6de'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, -4, 24, 0.2, Math.PI - 0.2); ctx.stroke();
+      }
+    }
+
+    if (c.epaulets) {
+      if (!backView) {
+        ctx.fillStyle = '#172240';
+        ctx.beginPath(); ctx.moveTo(-8,4); ctx.lineTo(8,4); ctx.lineTo(12,106); ctx.lineTo(0,122); ctx.lineTo(-12,106); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#141c33'; ctx.fillRect(-52, 42, 36, 11);
+        ctx.fillStyle = '#fff'; ctx.fillRect(-48, 46, 28, 3);
+        ctx.fillStyle = '#d4af37'; ctx.beginPath(); ctx.arc(36, 48, 9, 0, Math.PI*2); ctx.fill();
+      }
+      ctx.fillStyle = '#172240'; ctx.strokeStyle = '#dfe6ee'; ctx.lineWidth = 2;
+      ctx.fillRect(-66, -12, 34, 14); ctx.strokeRect(-66, -12, 34, 14);
+      ctx.fillRect(32, -12, 34, 14); ctx.strokeRect(32, -12, 34, 14);
+      // Flag patch
+      ctx.fillStyle = '#cc181e'; ctx.fillRect(58, 34, 18, 12);
+      ctx.fillStyle = '#fff'; ctx.fillRect(58, 38, 18, 2); ctx.fillRect(58, 42, 18, 2);
+      ctx.fillStyle = '#010066'; ctx.fillRect(58, 34, 9, 6);
+    }
+
+    if (showStrap && !backView) {
+      ctx.fillStyle = '#181a20';
+      ctx.beginPath(); ctx.moveTo(36,-12); ctx.lineTo(54,-4); ctx.lineTo(62,144); ctx.lineTo(42,144); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-36,-12); ctx.lineTo(-54,-4); ctx.lineTo(-62,144); ctx.lineTo(-42,144); ctx.closePath(); ctx.fill();
+    }
+    if (backView && showStrap) {
+      // Black backpack on back
+      ctx.fillStyle = '#181a20'; ctx.strokeStyle = '#0a0b0e'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(-52, 14, 104, 128, 22); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#333842'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-40, 52); ctx.lineTo(40, 52); ctx.stroke();
+    }
+
+    // Arms
+    function drawArm(side, angle, prop) {
+      ctx.save();
+      ctx.translate(side * 66, 22);
+      ctx.rotate(angle);
+      ctx.fillStyle = c.floralShirt ? '#151920' : c.jacket;
+      ctx.strokeStyle = '#121215'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(-16, 0, 32, 106, 14); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = handCol;
+      ctx.beginPath(); ctx.ellipse(0, 110, 14, 12, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      if (prop === 'baton') {
+        ctx.fillStyle = '#14161a'; ctx.strokeStyle = '#050608'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(-5, 114, 10, 88, 4); ctx.fill(); ctx.stroke();
+      } else if (prop === 'pistol') {
+        ctx.fillStyle = '#1c1f26'; ctx.strokeStyle = '#07080a'; ctx.lineWidth = 2;
+        ctx.fillRect(-6, 108, 12, 34); ctx.fillRect(-6, 108, 46, 14);
+      }
+      ctx.restore();
+    }
+    drawArm(-1, armL, null);
+    drawArm(1, armR, holdBaton ? 'baton' : holdPistol ? 'pistol' : null);
+
+    // Neck
+    ctx.fillStyle = c.skin; ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.roundRect(-21, -46, 42, 42, 8); ctx.fill(); ctx.stroke();
+
+    // Head Group
+    ctx.save();
+    ctx.translate(headTurn * 10, -102);
+    ctx.rotate(headTilt);
+
+    if (backView) {
+      ctx.fillStyle = c.hair; ctx.strokeStyle = '#09090b'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(0, -10, 48, 56, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      if (c.beret) {
+        ctx.fillStyle = '#182447';
+        ctx.beginPath(); ctx.ellipse(0, -48, 50, 22, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore(); ctx.restore(); ctx.restore();
+      return;
+    }
+
+    // Ears
+    ctx.fillStyle = c.skin; ctx.strokeStyle = '#2b1d14'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.ellipse(-44, 4, 9, 16, -0.1, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(44, 4, 9, 16, 0.1, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+
+    // Face contour
+    ctx.fillStyle = c.skin;
+    ctx.beginPath();
+    ctx.moveTo(-44,-18); ctx.quadraticCurveTo(-45,22, -32,44);
+    ctx.quadraticCurveTo(0,66, 32,44); ctx.quadraticCurveTo(45,22, 44,-18);
+    ctx.quadraticCurveTo(44,-62, 0,-62); ctx.quadraticCurveTo(-44,-62, -44,-18);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Cel shade cheek
+    ctx.fillStyle = c.skinShade; ctx.globalAlpha = 0.34;
+    ctx.beginPath();
+    ctx.moveTo(-44,-12); ctx.quadraticCurveTo(-44,24, -30,44);
+    ctx.quadraticCurveTo(0,64, 18,52); ctx.quadraticCurveTo(-18,48, -28,22);
+    ctx.quadraticCurveTo(-34,0, -32,-20); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Beard
+    if (c.longBeard) {
+      ctx.fillStyle = '#111114';
+      ctx.beginPath();
+      ctx.moveTo(-40, 12); ctx.quadraticCurveTo(-44, 65, 0, 96);
+      ctx.quadraticCurveTo(44, 65, 40, 12); ctx.quadraticCurveTo(22, 34, 0, 38);
+      ctx.quadraticCurveTo(-22, 34, -40, 12); ctx.closePath(); ctx.fill();
+    } else if (c.beard) {
+      ctx.fillStyle = 'rgba(20,18,18,0.88)';
+      ctx.beginPath();
+      ctx.moveTo(-39, 14); ctx.quadraticCurveTo(-37, 45, 0, 59);
+      ctx.quadraticCurveTo(37, 45, 39, 14); ctx.quadraticCurveTo(28, 36, 0, 44);
+      ctx.quadraticCurveTo(-28, 36, -39, 14); ctx.closePath(); ctx.fill();
+    }
+    if (c.mustache) {
+      ctx.fillStyle = 'rgba(20,18,18,0.9)';
+      ctx.beginPath();
+      ctx.moveTo(-20, 25); ctx.quadraticCurveTo(0, 17, 20, 25);
+      ctx.quadraticCurveTo(10, 30, 0, 26); ctx.quadraticCurveTo(-10, 30, -20, 25);
+      ctx.fill();
+    }
+
+    // Eyes / Sunglasses
+    if (c.sunglasses) {
+      ctx.fillStyle = '#101216'; ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.roundRect(-34, -16, 28, 19, 6); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(6, -16, 28, 19, 6); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-6, -8); ctx.lineTo(6, -8); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(-30, -13, 12, 5); ctx.fillRect(10, -13, 12, 5);
+    } else {
+      const blink = (Math.sin(t * 1.45 + x * 0.013) > 0.965) ? 0.12 : 1;
+      const eyeH = emotion === 'shock' ? 9.5 : 6.5;
+      [-17, 17].forEach(ex => {
+        ctx.save(); ctx.translate(ex + headTurn * 4, -6); ctx.scale(1, blink);
+        ctx.fillStyle = '#f8f9fa'; ctx.strokeStyle = '#1b1410'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(0, 0, 10.5, eyeH, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#20140e';
+        ctx.beginPath(); ctx.arc(lookX * 3.5, lookY * 2.5, emotion === 'shock' ? 3.8 : 4.6, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(lookX * 3.5 - 1.5, lookY * 2.5 - 1.5, 1.7, 0, Math.PI*2); ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    // Eyebrows
+    ctx.strokeStyle = c.hair; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
+    const bTilt = emotion === 'angry' ? 6 : emotion === 'focused' ? 3.5 : emotion === 'shock' ? -5.5 : 0;
+    const bLift = emotion === 'shock' ? -6 : 0;
+    ctx.beginPath();
+    ctx.moveTo(-29 + headTurn*4, -19 + bLift - bTilt*0.5); ctx.lineTo(-7 + headTurn*4, -19 + bLift + bTilt);
+    ctx.moveTo(7 + headTurn*4, -19 + bLift + bTilt); ctx.lineTo(29 + headTurn*4, -19 + bLift - bTilt*0.5);
+    ctx.stroke();
+
+    // Nose
+    ctx.strokeStyle = c.skinShade; ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(headTurn*5, -8); ctx.lineTo(headTurn*6 + 4, 11); ctx.lineTo(headTurn*5 - 3, 14);
+    ctx.stroke();
+
+    // Mouth
+    ctx.save(); ctx.translate(headTurn * 4, 31);
+    if (emotion === 'shock') {
+      ctx.fillStyle = '#4a1212'; ctx.strokeStyle = '#240808'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.ellipse(0, 2, 13, 16, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    } else if (emotion === 'smile') {
+      ctx.fillStyle = '#f2f4f7'; ctx.strokeStyle = '#5c261c'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(0, -2, 13, 0.1, Math.PI - 0.1); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (talking) {
+      const mOpen = 3 + Math.abs(Math.sin(t * 17.5)) * 7.5;
+      ctx.fillStyle = '#5c1919'; ctx.strokeStyle = '#2e0d0d'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(0, 0, 11, mOpen, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#5c261c'; ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      if (emotion === 'angry') { ctx.moveTo(-11, 2); ctx.quadraticCurveTo(0, -3, 11, 2); }
+      else { ctx.moveTo(-11, 0); ctx.lineTo(11, 0); }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Hair / Caps
+    ctx.fillStyle = c.hair; ctx.strokeStyle = '#09090b'; ctx.lineWidth = 2.4;
+    if (c.peakedCap) {
+      ctx.fillStyle = '#141c2e';
+      ctx.beginPath(); ctx.moveTo(-48,-32); ctx.lineTo(-54,-68); ctx.lineTo(54,-68); ctx.lineTo(48,-32); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#0a0e17';
+      ctx.beginPath(); ctx.ellipse(0,-30, 52, 11, 0, 0, Math.PI); ctx.fill();
+      ctx.fillStyle = '#d4af37'; ctx.beginPath(); ctx.arc(0,-52, 8, 0, Math.PI*2); ctx.fill();
+    } else if (c.beret) {
+      ctx.fillStyle = '#182447';
+      ctx.beginPath();
+      ctx.moveTo(-46,-34); ctx.quadraticCurveTo(-56,-74, 2,-78);
+      ctx.quadraticCurveTo(56,-76, 48,-32); ctx.quadraticCurveTo(0,-40, -46,-34);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d4af37'; ctx.beginPath(); ctx.ellipse(18,-52, 7, 9, 0.1, 0, Math.PI*2); ctx.fill();
+    } else if (c.hairStyle === 'heroSweep') {
+      ctx.beginPath();
+      ctx.moveTo(-48,-10); ctx.quadraticCurveTo(-52,-68, 4,-72);
+      ctx.quadraticCurveTo(56,-68, 48,-14); ctx.quadraticCurveTo(34,-44, -6,-42);
+      ctx.quadraticCurveTo(-30,-38, -42,-14); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (c.hairStyle === 'messyLong') {
+      ctx.beginPath();
+      ctx.moveTo(-50,2); ctx.quadraticCurveTo(-56,-68, 2,-72);
+      ctx.quadraticCurveTo(56,-66, 52,-4); ctx.lineTo(36,-30); ctx.lineTo(10,-34);
+      ctx.lineTo(-14,-18); ctx.lineTo(-30,-36); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(-45,-16); ctx.quadraticCurveTo(-48,-68, 0,-70);
+      ctx.quadraticCurveTo(48,-68, 45,-16); ctx.quadraticCurveTo(28,-44, 0,-44);
+      ctx.quadraticCurveTo(-28,-44, -45,-16); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+
+    ctx.restore(); // head
+    ctx.restore(); // torso
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SCENE BACKGROUNDS & PROPS FOR PART 2
+  // =========================================================================
+  function drawGoldBill(x, y, sc = 1) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc);
+    // Warm golden glow
+    const glow = ctx.createRadialGradient(0, 0, 20, 0, 0, 240);
+    glow.addColorStop(0, 'rgba(255,215,90,0.45)'); glow.addColorStop(1, 'rgba(255,215,90,0)');
+    ctx.fillStyle = glow; ctx.fillRect(-260, -160, 520, 320);
+
+    const g = ctx.createLinearGradient(-190, -85, 190, 85);
+    g.addColorStop(0, '#c7962c'); g.addColorStop(0.35, '#ffe580'); g.addColorStop(0.65, '#d49d2a'); g.addColorStop(1, '#fff0a6');
+    ctx.fillStyle = g; ctx.strokeStyle = '#73500f'; ctx.lineWidth = 5;
+    ctx.fillRect(-195, -88, 390, 176); ctx.strokeRect(-195, -88, 390, 176);
+    ctx.strokeStyle = '#8c6318'; ctx.lineWidth = 2; ctx.strokeRect(-180, -74, 360, 148);
+
+    // Oval portrait silhouette center
+    ctx.fillStyle = 'rgba(110,72,14,0.35)';
+    ctx.beginPath(); ctx.ellipse(0, 4, 46, 56, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#5c3c09';
+    ctx.beginPath(); ctx.arc(0, -10, 20, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, 34, 30, 22, 0, Math.PI, 0); ctx.fill();
+
+    ctx.fillStyle = '#5e3d0a'; ctx.font = 'bold 46px serif'; ctx.textAlign = 'center';
+    ctx.fillText('100', 124, 14);
+    ctx.font = 'bold 28px serif'; ctx.fillText('100', -138, -42);
+    ctx.font = 'bold 14px serif'; ctx.fillText('ONE HUNDRED DOLLARS', 0, 68);
+    ctx.restore();
+  }
+
+  function drawVaultCyanBg(alarm = false, t = 0) {
+    ctx.fillStyle = '#0c1015'; ctx.fillRect(0, 0, W, H);
+    // Perspective locker walls left & right
+    ctx.fillStyle = '#1b2129';
+    ctx.fillRect(0, 90, 260, 560); ctx.fillRect(1020, 90, 260, 560);
+    ctx.fillStyle = '#2d3540';
+    for (let r = 0; r < 6; r++) {
+      for (let c = 0; c < 3; c++) {
+        ctx.fillRect(15 + c*78, 120 + r*82, 66, 68);
+        ctx.fillRect(1035 + c*78, 120 + r*82, 66, 68);
+      }
+    }
+    // Cyan vertical LED strips
+    ctx.fillStyle = '#1de9f5';
+    ctx.shadowColor = '#1de9f5'; ctx.shadowBlur = 24;
+    ctx.fillRect(280, 70, 14, 580); ctx.fillRect(740, 70, 14, 580);
+    ctx.fillRect(280, 62, 720, 10);
+    ctx.shadowBlur = 0;
+
+    if (alarm) {
+      const pulse = 0.16 + Math.abs(Math.sin(t * 10)) * 0.22;
+      ctx.fillStyle = `rgba(235,20,25,${pulse})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  function drawLockerGridWall(t, alarmOn = false) {
+    ctx.fillStyle = '#2b3038'; ctx.fillRect(0, 0, W, H);
+    const nums = [
+      [63,64,65,66,67,68,69],
+      [76,77,78,79,80,81,82],
+      [90,91,92,93,94,95,96]
+    ];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 7; c++) {
+        const lx = 18 + c * 180, ly = 135 + r * 180;
+        ctx.fillStyle = '#4e5561'; ctx.strokeStyle = '#1b1e24'; ctx.lineWidth = 4;
+        ctx.fillRect(lx, ly, 170, 170); ctx.strokeRect(lx, ly, 170, 170);
+        ctx.fillStyle = '#d4dae3'; ctx.font = 'bold 42px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(nums[r][c], lx + 72, ly + 98);
+        ctx.fillStyle = '#14171d'; ctx.fillRect(lx + 122, ly + 42, 34, 62);
+      }
+    }
+    // Top ALARM sign
+    ctx.fillStyle = '#14171d'; ctx.fillRect(0, 0, W, 118);
+    const flash = alarmOn ? (0.55 + Math.abs(Math.sin(t * 11)) * 0.45) : 0.2;
+    ctx.fillStyle = `rgba(255,30,30,${flash})`;
+    ctx.shadowColor = '#ff1a1a'; ctx.shadowBlur = alarmOn ? 30 : 0;
+    ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('ALARM', W/2, 74);
+    ctx.shadowBlur = 0;
+    if (alarmOn) {
+      ctx.fillStyle = `rgba(255,20,25,${0.12 + Math.abs(Math.sin(t * 11)) * 0.16})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  function drawCorridorBg(t, alarmFlash = true) {
+    ctx.fillStyle = '#171a20'; ctx.fillRect(0, 0, W, H);
+    // Perspective walls, ceiling, floor
+    ctx.fillStyle = '#2a2e36';
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(440,210); ctx.lineTo(440,510); ctx.lineTo(0,720); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(1280,0); ctx.lineTo(840,210); ctx.lineTo(840,510); ctx.lineTo(1280,720); ctx.closePath(); ctx.fill();
+    // Back doors
+    ctx.fillStyle = '#3c424d'; ctx.fillRect(440, 210, 400, 300);
+    ctx.strokeStyle = '#14161a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(640, 210); ctx.lineTo(640, 510); ctx.stroke();
+    // Polished floor with reflection
+    ctx.fillStyle = '#252429';
+    ctx.beginPath(); ctx.moveTo(0,720); ctx.lineTo(440,510); ctx.lineTo(840,510); ctx.lineTo(1280,720); ctx.closePath(); ctx.fill();
+    // Cyan accent stripe on walls
+    ctx.strokeStyle = '#21b8c7'; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.moveTo(0,480); ctx.lineTo(440,395); ctx.moveTo(1280,480); ctx.lineTo(840,395); ctx.stroke();
+    // Ceiling light strips
+    ctx.fillStyle = '#e6f4ff';
+    for (let i = 0; i < 4; i++) {
+      const y = 30 + i * 44, w = 440 - i * 80;
+      ctx.fillRect(W/2 - w/2, y, w, 10 - i*1.5);
+    }
+    if (alarmFlash) {
+      const p = 0.14 + Math.abs(Math.sin(t * 10)) * 0.24;
+      const rg = ctx.createRadialGradient(W/2, 540, 40, W/2, 540, 560);
+      rg.addColorStop(0, `rgba(255,20,30,${p * 1.4})`); rg.addColorStop(1, `rgba(220,10,20,${p * 0.5})`);
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  function drawAirportHallWide(showCounter = false) {
+    ctx.fillStyle = '#d6cab8'; ctx.fillRect(0, 0, W, H);
+    // Left & Right huge windows
+    ctx.fillStyle = '#a3c3d8';
+    ctx.fillRect(0, 40, 260, 430); ctx.fillRect(1020, 40, 260, 430);
+    ctx.strokeStyle = '#333b44'; ctx.lineWidth = 6;
+    ctx.strokeRect(0, 40, 260, 430); ctx.strokeRect(1020, 40, 260, 430);
+    // Center elevator / Gate 37
+    ctx.fillStyle = '#735036'; ctx.fillRect(540, 120, 200, 320);
+    ctx.fillStyle = '#8b96a3'; ctx.fillRect(575, 165, 130, 275);
+    ctx.fillStyle = '#ffd56b'; ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('37', 640, 148);
+    // Polished marble floor
+    ctx.fillStyle = '#c4b6a3'; ctx.fillRect(0, 440, W, 280);
+    if (showCounter) {
+      ctx.fillStyle = '#dfd8ce'; ctx.strokeStyle = '#999084'; ctx.lineWidth = 4;
+      ctx.fillRect(880, 440, 400, 280); ctx.strokeRect(880, 440, 400, 280);
+    }
+  }
+
+  function drawContainerYardBg() {
+    const sky = ctx.createLinearGradient(0, 0, 0, 360);
+    sky.addColorStop(0, '#8db4c4'); sky.addColorStop(1, '#dbe6e8');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, 380);
+    // Shipping containers left (orange/red) and right (yellow)
+    ctx.fillStyle = '#9e472a'; ctx.fillRect(0, 120, 360, 290);
+    ctx.fillStyle = '#c9972c'; ctx.fillRect(920, 120, 360, 290);
+    ctx.fillStyle = '#5c6975'; ctx.fillRect(360, 170, 560, 240);
+    // Ribbed container lines
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.lineWidth = 5;
+    for (let x = 20; x < 350; x += 28) { ctx.beginPath(); ctx.moveTo(x,120); ctx.lineTo(x,410); ctx.stroke(); }
+    for (let x = 940; x < 1270; x += 28) { ctx.beginPath(); ctx.moveTo(x,120); ctx.lineTo(x,410); ctx.stroke(); }
+    // Brick pavement ground
+    ctx.fillStyle = '#7a756c'; ctx.fillRect(0, 410, W, 310);
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 2;
+    for (let y = 430; y < 720; y += 26) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+  }
+
+  // =========================================================================
+  // MASTER TIMELINE FOR PART 2 (00.0s -> 60.0s = Video 01:00 -> 02:00)
+  // =========================================================================
+  function render(t) {
+    ctx.clearRect(0, 0, W, H);
+
+    // 00.0 - 01.0 (01:00-01:01): Gold 100-Dollar Bill glowing inside open locker 92
+    if (t < 1.0) {
+      ctx.fillStyle = '#090a0d'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#181c22'; ctx.fillRect(280, 100, 760, 520);
+      ctx.fillStyle = '#06070a'; ctx.fillRect(330, 150, 660, 430);
+      drawGoldBill(660, 490, 1.05 + t * 0.04);
+      // Hero's blurred shoulder/hair foreground left
+      ctx.fillStyle = CAST.HERO.jacket; ctx.beginPath(); ctx.ellipse(85, 620, 210, 260, 0.1, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = CAST.HERO.hair; ctx.beginPath(); ctx.ellipse(90, 240, 130, 180, 0.1, 0, Math.PI*2); ctx.fill();
+      drawVignette(0.5);
+    }
+    // 01.0 - 02.5 (01:01-01:02.5): Hero smiling in awe inside cyan-lit vault
+    else if (t < 2.5) {
+      const lp = (t - 1.0) / 1.5;
+      drawVaultCyanBg(false, t);
+      drawChar(620, 640, 2.25 + lp*0.08, CAST.HERO, {
+        t, emotion: 'smile', headTurn: 0.12, lookX: 0.25, lookY: 0.35
+      });
+      drawVignette(0.4);
+    }
+    // 02.5 - 03.5 (01:02.5-01:03.5): Gloved hands grabbing the Gold 100-Dollar Bill
+    else if (t < 3.5) {
+      const lp = easeOut((t - 2.5) / 1.0);
+      ctx.fillStyle = '#0a0c10'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#161b22'; ctx.fillRect(160, 80, 960, 560);
+      const liftY = lerp(420, 355, lp);
+      drawGoldBill(640, liftY, 1.38);
+      // Left & Right olive tactical gloved hands gripping sides
+      [-1, 1].forEach(s => {
+        ctx.save(); ctx.translate(640 + s * lerp(360, 255, lp), liftY + 20);
+        ctx.fillStyle = '#f2f4f7'; ctx.fillRect(s > 0 ? 55 : -135, 15, 80, 95);
+        ctx.fillStyle = CAST.HERO.gloves; ctx.strokeStyle = '#2d2c20'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.roundRect(-55, -55, 110, 125, 32); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      });
+      drawVignette(0.45);
+    }
+    // 03.5 - 04.5 (01:03.5-01:04.5): Back wide shot — ALARM lights up red!
+    else if (t < 4.5) {
+      drawLockerGridWall(t, t > 3.75);
+      drawChar(640, 590, 1.5, CAST.HERO, { t, backView: true, bagStrapOverride: false });
+      drawVignette(0.38);
+    }
+    // 04.5 - 05.5 (01:04.5-01:05.5): Hero looks up in shock at the alarm
+    else if (t < 5.5) {
+      drawVaultCyanBg(true, t);
+      drawChar(580, 645, 2.28, CAST.HERO, {
+        t, emotion: 'shock', headTurn: 0.15, headTilt: -0.08, lookY: -0.65
+      });
+      drawVignette(0.45);
+    }
+    // 05.5 - 07.5 (01:05.5-01:07.5): Security corridor — 3 Officers alert at red alarm
+    else if (t < 7.5) {
+      drawCorridorBg(t, true);
+      const lookUp = t > 6.1 ? -0.2 : 0;
+      drawChar(490, 445, 0.52, CAST.OFFICER, { t, emotion: 'focused', headTilt: lookUp });
+      drawChar(260, 540, 1.15, CAST.OFFICER, { t, facing: 1, emotion: 'focused', headTurn: 0.3, headTilt: lookUp });
+      drawChar(1010, 540, 1.15, CAST.OFFICER, { t, facing: -1, emotion: 'focused', headTurn: -0.3, headTilt: lookUp });
+      drawVignette(0.42);
+    }
+    // 07.5 - 11.2 (01:07.5-01:11.2): Hero hastily packing gold into backpack
+    else if (t < 11.2) {
+      drawVaultCyanBg(true, t);
+      const rush = Math.sin(t * 14) * 0.25;
+      drawChar(600, 640, 2.2, CAST.HERO, {
+        t, emotion: 'focused', hasGloves: true,
+        headTurn: 0.35, headTilt: 0.18, armL: -0.7 + rush, armR: -0.9 - rush, lookY: 0.6
+      });
+      drawVignette(0.42);
+    }
+    // 11.2 - 13.5 (01:11.2-01:13.5): 3 Officers sprinting down red-lit corridor (back view)
+    else if (t < 13.5) {
+      const lp = (t - 11.2) / 2.3;
+      drawCorridorBg(t, true);
+      const sc = lerp(1.38, 0.82, lp);
+      const cy = lerp(610, 500, lp);
+      drawChar(640 - lerp(320, 140, lp), cy, sc, CAST.OFFICER, { t, backView: true, run: 1, armL: Math.sin(t*15)*0.9, armR: -Math.sin(t*15)*0.9 });
+      drawChar(640, cy + 12, sc * 1.05, CAST.OFFICER, { t: t+0.3, backView: true, run: 1, armL: Math.sin(t*15+1)*0.9, armR: -Math.sin(t*15+1)*0.9 });
+      drawChar(640 + lerp(320, 140, lp), cy, sc, CAST.OFFICER, { t: t+0.6, backView: true, run: 1, armL: Math.sin(t*15+2)*0.9, armR: -Math.sin(t*15+2)*0.9 });
+      drawVignette(0.45);
+    }
+    // 13.5 - 18.5 (01:13.5-01:18.5): Hero slinging backpack over shoulders & looking for exit
+    else if (t < 18.5) {
+      const lp = (t - 13.5) / 5.0;
+      drawVaultCyanBg(true, t);
+      if (lp < 0.55) {
+        // Putting backpack straps on
+        const lift = Math.sin(lp / 0.55 * Math.PI);
+        drawChar(620, 640, 2.2, CAST.HERO, {
+          t, emotion: 'focused', hasGloves: true,
+          armL: -2.2 * lift, armR: -2.3 * lift, headTilt: 0.15 * lift
+        });
+      } else {
+        // Turns sharply left as officers approach
+        drawChar(580, 640, 2.15, CAST.HERO, {
+          t, facing: -1, emotion: 'angry', hasGloves: true,
+          headTurn: -0.35, armL: -0.8, armR: -1.1
+        });
+      }
+      drawVignette(0.42);
+    }
+    // 18.5 - 19.5 (01:18.5-01:19.5): 4 Officers charging toward camera with batons
+    else if (t < 19.5) {
+      const lp = (t - 18.5) / 1.0;
+      drawCorridorBg(t, true);
+      const sc = lerp(1.15, 1.62, lp);
+      drawChar(280, 560, sc*0.85, CAST.OFFICER, { t, run: 1, emotion: 'angry', holdBaton: true, armR: -1.8 });
+      drawChar(1020, 560, sc*0.85, CAST.OFFICER, { t: t+0.4, run: 1, emotion: 'angry', holdBaton: true, armR: -1.6 });
+      drawChar(460, 610, sc, CAST.OFFICER, { t: t+0.2, run: 1, emotion: 'angry', holdBaton: true, armR: -2.2 });
+      drawChar(820, 610, sc, CAST.OLD_OFFICER, { t: t+0.5, run: 1, emotion: 'angry', armL: -0.9, armR: -0.9 });
+      drawVignette(0.4);
+    }
+    // 19.5 - 24.8 (01:19.5-01:24.8): Action fight inside locker vault!
+    else if (t < 24.8) {
+      const lt = t - 19.5;
+      const shakeX = Math.sin(t * 42) * 8, shakeY = Math.cos(t * 36) * 6;
+      ctx.save(); ctx.translate(shakeX, shakeY);
+      drawLockerGridWall(t, true);
+
+      if (lt < 2.2) {
+        // Hero blocks baton & kicks officer right
+        const kick = Math.sin(lt * 7);
+        drawChar(340, 560, 1.38, CAST.OFFICER, { t, facing: 1, emotion: 'angry', holdBaton: true, armR: -1.8 + kick*0.4 });
+        drawChar(660, 560, 1.42, CAST.HERO, { t, hasGloves: true, emotion: 'angry', armL: -1.4, armR: -1.9, leaning: kick*0.18 });
+        drawChar(960 + Math.max(0, kick)*60, 560, 1.38, CAST.OFFICER, { t, facing: -1, emotion: 'shock', leaning: 0.35 });
+      } else {
+        // Grapple & elbow break
+        const gr = Math.sin(lt * 11) * 18;
+        drawChar(560 + gr, 570, 1.52, CAST.HERO, { t, hasGloves: true, emotion: 'angry', armL: -1.5, armR: -2.1, leaning: -0.1 });
+        drawChar(710 + gr, 570, 1.52, CAST.OFFICER, { t, facing: -1, emotion: 'angry', armL: -1.3, armR: -1.4 });
+        // Knocked down officer bottom right
+        drawChar(1060, 645, 1.15, CAST.OLD_OFFICER, { t, leaning: 1.35, emotion: 'shock' });
+      }
+      ctx.restore();
+      drawVignette(0.45);
+    }
+    // 24.8 - 25.8 (01:24.8-01:25.8): Airport Hall — Chief Officer aims pistol, Hero deflects upward
+    else if (t < 25.8) {
+      const lp = (t - 24.8) / 1.0;
+      drawAirportHallWide(false);
+      // Knocked out officers on floor
+      drawChar(280, 620, 0.9, CAST.OFFICER, { t, leaning: 1.48 });
+      drawChar(1040, 580, 0.72, CAST.OFFICER, { t, leaning: -1.48 });
+      drawChar(510, 560, 1.55, CAST.CHIEF_OFFICER, {
+        t, facing: 1, emotion: 'angry', holdPistol: true,
+        armR: lerp(-1.55, -2.6, easeOut(lp))
+      });
+      drawChar(760, 585, 1.72, CAST.HERO, {
+        t, facing: -1, hasGloves: true, emotion: 'angry',
+        armL: lerp(-1.2, -2.5, easeOut(lp)), armR: -1.6
+      });
+      drawVignette(0.32);
+    }
+    // 25.8 - 27.2 (01:25.8-01:27.2): Ceiling Bullet Hit + Plaster Smoke Puff!
+    else if (t < 27.2) {
+      const lp = (t - 25.8) / 1.4;
+      const cg = ctx.createLinearGradient(0, 0, 0, H);
+      cg.addColorStop(0, '#c2ad99'); cg.addColorStop(1, '#8c7662');
+      ctx.fillStyle = cg; ctx.fillRect(0, 0, W, H);
+      // Recessed ceiling molding & spotlights
+      ctx.strokeStyle = '#e8dccf'; ctx.lineWidth = 10; ctx.strokeRect(80, 60, 1120, 580);
+      [[260,180],[440,360],[310,490],[760,290],[960,190]].forEach(([sx,sy]) => {
+        ctx.fillStyle = '#fff9e6'; ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI*2); ctx.fill();
+      });
+      // Bullet impact hole & expanding dust cloud
+      ctx.fillStyle = '#1f1a17';
+      ctx.beginPath(); ctx.arc(820, 185, 22, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = '#4a3d33'; ctx.lineWidth = 4;
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.05;
+        ctx.beginPath(); ctx.moveTo(820, 185); ctx.lineTo(820 + Math.cos(a)*46, 185 + Math.sin(a)*46); ctx.stroke();
+      }
+      ctx.fillStyle = `rgba(235,230,225,${clamp(0.75 - lp*0.65, 0, 1)})`;
+      ctx.beginPath(); ctx.arc(820, 185 + lp*60, 35 + lp*140, 0, Math.PI*2); ctx.fill();
+      drawVignette(0.35);
+    }
+    // 27.2 - 28.5 (01:27.2-01:28.5): Hero disarms Chief Officer
+    else if (t < 28.5) {
+      const lp = (t - 27.2) / 1.3;
+      drawAirportHallWide(false);
+      drawChar(280, 620, 0.9, CAST.OFFICER, { t, leaning: 1.48 });
+      drawChar(500, 565, 1.65, CAST.CHIEF_OFFICER, { t, facing: 1, emotion: 'shock', armR: -2.4, leaning: -0.15*lp });
+      drawChar(690, 585, 1.75, CAST.HERO, { t, facing: -1, hasGloves: true, emotion: 'angry', armL: -2.3, armR: -2.1 });
+      drawVignette(0.32);
+    }
+    // 28.5 - 29.5 (01:28.5-01:29.5): Low Floor Close-Up — Pistol & Navy Beret drop
+    else if (t < 29.5) {
+      const lp = easeOut((t - 28.5) / 1.0);
+      const fg = ctx.createLinearGradient(0, 0, 0, H);
+      fg.addColorStop(0, '#c7b8a5'); fg.addColorStop(1, '#8c7e6d');
+      ctx.fillStyle = fg; ctx.fillRect(0, 0, W, H);
+      // Hero's shoe walking past in background
+      ctx.fillStyle = '#14161a';
+      ctx.beginPath(); ctx.roundRect(lerp(240, 320, lp), 170, 165, 58, 18); ctx.fill();
+      ctx.fillStyle = '#8c6234'; ctx.fillRect(lerp(240, 320, lp), 0, 75, 175);
+      // Dropped Black Pistol sliding on floor
+      ctx.save(); ctx.translate(lerp(560, 530, lp), 535); ctx.rotate(-0.12);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(-10, 18, 175, 22);
+      ctx.fillStyle = '#1a1d24'; ctx.fillRect(0, -18, 165, 36); ctx.fillRect(10, 14, 48, 56);
+      ctx.restore();
+      // Dropped Navy Beret bouncing on right
+      const bounce = Math.abs(Math.sin(lp * Math.PI * 2)) * (1 - lp) * 55;
+      ctx.fillStyle = '#121b38'; ctx.strokeStyle = '#070b18'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(910, 540 - bounce, 145, 72, 0.08, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      drawVignette(0.35);
+    }
+    // 29.5 - 32.5 (01:29.5-01:32.5): Chief Officer tackles Hero near counter; Hero elbows free
+    else if (t < 32.5) {
+      const lt = t - 29.5;
+      const sh = Math.sin(t * 36) * 7;
+      ctx.save(); ctx.translate(sh, 0);
+      ctx.fillStyle = '#6e472b'; ctx.fillRect(0, 0, W, 240);
+      ctx.fillStyle = '#d4cbc0'; ctx.fillRect(0, 240, W, 480);
+      const breakFree = lt > 1.8 ? (lt - 1.8) * 140 : 0;
+      drawChar(520 - breakFree*0.5, 625, 2.05, CAST.CHIEF_OFFICER, {
+        t, facing: 1, emotion: lt > 1.8 ? 'shock' : 'angry', armR: -1.4, leaning: lt > 1.8 ? -0.2 : 0.15
+      });
+      drawChar(710 + breakFree, 625, 2.08, CAST.HERO, {
+        t, facing: 1, hasGloves: true, emotion: 'angry', armL: lt > 1.8 ? -2.2 : -0.9, leaning: 0.18
+      });
+      ctx.restore();
+      drawVignette(0.38);
+    }
+    // 32.5 - 33.5 (01:32.5-01:33.5): Wide Hall — More officers rush out Gate 37, Hero vaults!
+    else if (t < 33.5) {
+      const lp = (t - 32.5) / 1.0;
+      drawAirportHallWide(false);
+      drawChar(540, 465, 0.58, CAST.OFFICER, { t, run: 1, emotion: 'angry' });
+      drawChar(705, 465, 0.58, CAST.OFFICER, { t: t+0.3, run: 1, emotion: 'angry' });
+      // Hero leaping across foreground right
+      drawChar(lerp(820, 1080, lp), lerp(520, 440, Math.sin(lp*Math.PI)), 1.9, CAST.HERO, {
+        t, hasGloves: true, emotion: 'angry', leaning: 0.75, armL: -1.5, armR: -1.8
+      });
+      drawVignette(0.32);
+    }
+    // 33.5 - 34.8 (01:33.5-01:34.8): Hero dodges baton near counter & sprints toward window
+    else if (t < 34.8) {
+      const lp = (t - 33.5) / 1.3;
+      drawAirportHallWide(true);
+      drawChar(560, 565, 1.62, CAST.OFFICER, { t, facing: 1, emotion: 'angry', holdBaton: true, armR: -1.6 + lp*0.5 });
+      drawChar(lerp(720, 960, lp), 590, 1.65, CAST.HERO, { t, hasGloves: true, run: 1, emotion: 'angry', leaning: 0.22 });
+      drawVignette(0.32);
+    }
+    // 34.8 - 36.8 (01:34.8-01:36.8): Officer tackles Hero against huge Twin Towers glass window!
+    else if (t < 36.8) {
+      const lp = (t - 34.8) / 2.0;
+      // Tall window left showing Petronas Twin Towers
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#78a5c4'); sky.addColorStop(1, '#cde0ec');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, 620, H);
+      ctx.fillStyle = '#4e6f87';
+      ctx.fillRect(190, 260, 32, 340); ctx.fillRect(250, 260, 32, 340); ctx.fillRect(222, 370, 28, 10);
+      ctx.strokeStyle = '#2d333b'; ctx.lineWidth = 10;
+      for (let x = 0; x <= 620; x += 155) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+      ctx.fillStyle = '#b89f84'; ctx.fillRect(620, 0, 660, H);
+      ctx.fillStyle = '#c4b6a3'; ctx.fillRect(0, 560, W, 160);
+
+      const pushX = lerp(820, 580, easeOut(lp));
+      drawChar(pushX, 535, 1.38, CAST.HERO, { t, facing: -1, hasGloves: true, emotion: 'shock', leaning: -0.18 });
+      drawChar(pushX + 105, 535, 1.42, CAST.OFFICER, { t, facing: -1, run: 1, emotion: 'angry', armL: -1.5, armR: -1.5, leaning: -0.25 });
+      drawVignette(0.35);
+    }
+    // 36.8 - 39.5 (01:36.8-01:39.5): CRASH THROUGH GLASS! Slow-mo falling with shattering shards!
+    else if (t < 39.5) {
+      const lp = (t - 36.8) / 2.7;
+      // Dizzying top-down KL city street view far below
+      ctx.fillStyle = '#4a545e'; ctx.fillRect(0, 0, W, H);
+      ctx.save(); ctx.translate(W/2, H/2); ctx.scale(1 + lp*0.18, 1 + lp*0.18); ctx.rotate(lp * 0.08);
+      for (let i = -4; i <= 4; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#6e7680' : '#3d454f';
+        ctx.fillRect(i * 180 - 70, -450, 140, 900);
+        ctx.fillStyle = '#2b323b'; ctx.fillRect(i * 180 + 75, -450, 35, 900);
+      }
+      ctx.restore();
+
+      // Dramatic close-up of Hero falling backward, arms flung out, hair flying
+      const fallZoom = lerp(2.55, 2.95, lp);
+      drawChar(640 + Math.sin(t*22)*4, 650 + lp*35, fallZoom, CAST.HERO, {
+        t, hasGloves: true, emotion: 'shock',
+        armL: -2.45 + Math.sin(t*8)*0.15, armR: -2.45 - Math.sin(t*8)*0.15,
+        headTilt: Math.sin(t*5)*0.06
+      });
+
+      // Flying sparkling glass shards
+      SHARDS.forEach(s => {
+        const sx = (s.x + s.vx * lp + W*2) % W;
+        const sy = (s.y + s.vy * lp + H*2) % H;
+        ctx.save(); ctx.translate(sx, sy); ctx.rotate(s.rot + s.vr * lp);
+        ctx.fillStyle = 'rgba(225,245,255,0.72)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(0, -s.sz); ctx.lineTo(s.sz*0.7, s.sz*0.6); ctx.lineTo(-s.sz*0.8, s.sz*0.3); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+      });
+      drawVignette(0.45);
+    }
+    // 39.5 - 43.5 (01:39.5-01:43.5): Exterior Glass Skyscraper + KL Tower — Hero hangs & slides down!
+    else if (t < 43.5) {
+      const lt = t - 39.5;
+      // Pale sky + Kuala Lumpur City + KL Tower (Menara KL) left
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#89b4cf'); sky.addColorStop(1, '#d9e8f0');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+      // City skyline bottom
+      ctx.fillStyle = '#687f91';
+      for (let i = 0; i < 12; i++) ctx.fillRect(i * 75, 470 + (i%3)*35, 62, 260);
+      // KL Tower (Menara KL)
+      ctx.fillStyle = '#8fa3b0';
+      ctx.fillRect(475, 240, 20, 320);
+      ctx.beginPath(); ctx.ellipse(485, 232, 34, 18, 0, 0, Math.PI*2); ctx.fill();
+      ctx.fillRect(482, 130, 6, 95);
+
+      // Huge reflective glass skyscraper facade on right
+      const glassGrad = ctx.createLinearGradient(620, 0, 1280, 0);
+      glassGrad.addColorStop(0, '#2a3d4f'); glassGrad.addColorStop(0.5, '#46647d'); glassGrad.addColorStop(1, '#1c2b38');
+      ctx.fillStyle = glassGrad; ctx.fillRect(620, 0, 660, H);
+      ctx.strokeStyle = '#182430'; ctx.lineWidth = 6;
+      for (let x = 620; x <= 1280; x += 110) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+      for (let y = 0; y <= H; y += 140) { ctx.beginPath(); ctx.moveTo(620,y); ctx.lineTo(1280,y); ctx.stroke(); }
+
+      if (lt < 2.2) {
+        // Officer leaning out broken window holding Hero's arm/strap while Hero swings!
+        const sw = Math.sin(lt * 4.5) * 35;
+        ctx.fillStyle = '#0e141a'; ctx.fillRect(620, 140, 110, 140); // broken window
+        drawChar(760, 195, 0.78, CAST.OFFICER, { t, facing: -1, leaning: -1.4, armR: -1.6 });
+        ctx.strokeStyle = '#181a20'; ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.moveTo(665, 210); ctx.lineTo(585 + sw, 415); ctx.stroke();
+        drawChar(575 + sw, 455, 0.85, CAST.HERO, { t, hasGloves: true, emotion: 'focused', armR: -2.4, leaning: -0.2 });
+      } else {
+        // Hero sliding down the reflective glass facade!
+        const sp = (lt - 2.2) / 1.8;
+        const hy = lerp(340, 640, easeInOut(sp));
+        // Reflection on glass
+        ctx.save(); ctx.globalAlpha = 0.35;
+        drawChar(790, hy, 1.05, CAST.HERO, { t, facing: -1, armL: -2.2, armR: -2.2 });
+        ctx.restore();
+        drawChar(655, hy, 1.05, CAST.HERO, { t, hasGloves: true, emotion: 'focused', armL: -2.2, armR: -2.2 });
+      }
+      drawVignette(0.32);
+    }
+    // 43.5 - 47.5 (01:43.5-01:47.5): GOLDEN TITLE CARD — "দুনিয়া টাকার গোলাম"
+    else if (t < 47.5) {
+      const lp = (t - 43.5) / 4.0;
+      ctx.fillStyle = '#0b0907'; ctx.fillRect(0, 0, W, H);
+      // Dark blurred stacks of dollar bills in background
+      ctx.save(); ctx.globalAlpha = 0.28;
+      ctx.fillStyle = '#4a4332'; ctx.fillRect(720, 420, 460, 260);
+      ctx.strokeStyle = '#857859'; ctx.lineWidth = 3;
+      for (let i = 0; i < 6; i++) ctx.strokeRect(720 + i*10, 420 + i*16, 440, 220);
+      ctx.restore();
+
+      // Golden burst particles
+      SPARKS.forEach(sp => {
+        const p = clamp((lp - sp.delay) / 0.8, 0, 1);
+        if (p <= 0) return;
+        const sx = W/2 + Math.cos(sp.ang) * sp.spd * p * 1.4;
+        const sy = H/2 + Math.sin(sp.ang) * sp.spd * p * 0.9;
+        ctx.fillStyle = `rgba(255,212,102,${1 - p})`;
+        ctx.beginPath(); ctx.arc(sx, sy, sp.sz, 0, Math.PI*2); ctx.fill();
+      });
+
+      // Golden Bengali Title Text
+      const sc = lerp(0.85, 1.05, easeOut(lp));
+      ctx.save();
+      ctx.translate(W/2, H/2); ctx.scale(sc, sc);
+      const tg = ctx.createLinearGradient(0, -120, 0, 120);
+      tg.addColorStop(0, '#fff3b8'); tg.addColorStop(0.5, '#e0a628'); tg.addColorStop(1, '#99640c');
+      ctx.fillStyle = tg;
+      ctx.shadowColor = 'rgba(255,190,50,0.65)'; ctx.shadowBlur = 28;
+      ctx.font = '700 84px "Hind Siliguri", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('দুনিয়া', 0, -52);
+      ctx.fillText('টাকার', 0, 32);
+      ctx.fillText('গোলাম', 0, 118);
+      ctx.restore();
+      drawVignette(0.55);
+    }
+    // 47.5 - 49.5 (01:47.5-01:49.5): "Episode - 61" Black Title Screen
+    else if (t < 49.5) {
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+      const alpha = t < 48.0 ? (t - 47.5)/0.5 : t > 49.0 ? (49.5 - t)/0.5 : 1;
+      ctx.fillStyle = `rgba(255,255,255,${clamp(alpha,0,1)})`;
+      ctx.font = 'bold 52px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('Episode - 61', W/2, H/2 + 16);
+    }
+    // 49.5 - 51.5 (01:49.5-01:51.5): Container Yard Wide — PORT_BOSS + Gang
+    else if (t < 51.5) {
+      drawContainerYardBg();
+      // Back row of henchmen
+      [140, 260, 410, 860, 990, 1130].forEach((gx, i) => {
+        drawChar(gx, 465, 0.78, CAST.GUARD, { t: t + i*0.2, emotion: 'angry' });
+      });
+      // Front key lieutenants (BEARD_GOON left, DEPUTY_1 right)
+      drawChar(350, 520, 1.05, CAST.BEARD_GOON, { t, emotion: 'angry' });
+      drawChar(795, 515, 1.04, CAST.DEPUTY_1, { t, emotion: 'angry' });
+      // Wooden chair & PORT_BOSS center
+      ctx.fillStyle = '#5c341d'; ctx.fillRect(585, 450, 110, 120);
+      drawChar(640, 525, 0.96, CAST.PORT_BOSS, { t, emotion: 'angry' });
+      // Red-clothed table with 2 liquor bottles & 2 glasses
+      ctx.fillStyle = '#a81c1c'; ctx.fillRect(530, 550, 220, 120);
+      ctx.strokeStyle = '#6b0f0f'; ctx.lineWidth = 4; ctx.strokeRect(530, 550, 220, 120);
+      [565, 705].forEach(bx => {
+        ctx.fillStyle = '#5c2c0e'; ctx.fillRect(bx-10, 505, 20, 46);
+        ctx.fillStyle = '#d42020'; ctx.fillRect(bx-6, 492, 12, 14);
+      });
+      [615, 665].forEach(gx => {
+        ctx.fillStyle = 'rgba(220,235,245,0.65)'; ctx.fillRect(gx-10, 526, 20, 24);
+      });
+      drawVignette(0.35);
+    }
+    // 51.5 - 52.5 (01:51.5-01:52.5): Yellow GROVE Crane Cabin Close-Up
+    else if (t < 52.5) {
+      ctx.fillStyle = '#9bb8c4'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#d4a017'; ctx.strokeStyle = '#4a3506'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.roundRect(450, 80, 520, 460, 45); ctx.fill(); ctx.stroke();
+      // Windshield
+      ctx.fillStyle = '#2d4740';
+      ctx.beginPath(); ctx.roundRect(495, 195, 360, 175, 26); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#1b1d22'; ctx.font = 'bold 46px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('GROVE', 675, 435);
+      // Gray steel crane platform below
+      ctx.fillStyle = '#525861'; ctx.fillRect(0, 520, W, 200);
+      drawVignette(0.35);
+    }
+    // 52.5 - 53.5 (01:52.5-01:53.5): DEPUTY_1 Medium Close-Up walking forward
+    else if (t < 53.5) {
+      const lp = (t - 52.5) / 1.0;
+      drawContainerYardBg();
+      drawChar(340, 540, 1.35, CAST.GUARD, { t, emotion: 'angry' });
+      drawChar(980, 540, 1.35, CAST.BEARD_GOON, { t, emotion: 'angry' });
+      drawChar(640, 620, 2.05 + lp*0.12, CAST.DEPUTY_1, { t, walk: 1, emotion: 'angry' });
+      drawVignette(0.4);
+    }
+    // 53.5 - 54.5 (01:53.5-01:54.5): Heavy Steel Crane Outrigger Slamming Pavement
+    else if (t < 54.5) {
+      const lp = easeOut((t - 53.5) / 0.65);
+      const impact = lp > 0.85 ? Math.sin(t * 70) * 6 : 0;
+      ctx.save(); ctx.translate(0, impact);
+      ctx.fillStyle = '#8b8378'; ctx.fillRect(0, 0, W, H);
+      for (let y = 180; y < H; y += 34) { ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+      // Big yellow crane wheel background right
+      ctx.fillStyle = '#1a1c20'; ctx.beginPath(); ctx.arc(1050, 240, 210, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#e0aa19'; ctx.beginPath(); ctx.arc(1050, 240, 100, 0, Math.PI*2); ctx.fill();
+      // Hydraulic piston + steel foot pad
+      const py = lerp(280, 480, lp);
+      ctx.fillStyle = '#3a424d'; ctx.strokeStyle = '#14171c'; ctx.lineWidth = 5;
+      ctx.fillRect(540, 0, 64, py); ctx.strokeRect(540, 0, 64, py);
+      ctx.beginPath(); ctx.moveTo(420, py+45); ctx.lineTo(720, py+45); ctx.lineTo(660, py-10); ctx.lineTo(480, py-10); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      drawVignette(0.35);
+    }
+    // 54.5 - 55.5 (01:54.5-01:55.5): Low Angle PORT_BOSS snapping fingers to signal!
+    else if (t < 55.5) {
+      drawContainerYardBg();
+      drawChar(220, 500, 1.32, CAST.BEARD_GOON, { t, emotion: 'angry' });
+      drawChar(1020, 500, 1.32, CAST.DEPUTY_1, { t, emotion: 'angry' });
+      drawChar(640, 535, 1.48, CAST.PORT_BOSS, {
+        t, emotion: 'angry', armR: -2.15 + Math.sin(t*10)*0.12
+      });
+      // Foreground big liquor bottles & glasses
+      [420, 860].forEach(bx => {
+        ctx.fillStyle = '#4a220a'; ctx.strokeStyle = '#1f0d03'; ctx.lineWidth = 4;
+        ctx.fillRect(bx-38, 470, 76, 250); ctx.strokeRect(bx-38, 470, 76, 250);
+        ctx.fillStyle = '#c41e1e'; ctx.fillRect(bx-20, 405, 40, 65);
+      });
+      drawVignette(0.38);
+    }
+    // 55.5 - 56.5 (01:55.5-01:56.5): BEARD_GOON Medium Close-Up
+    else if (t < 56.5) {
+      const lp = (t - 55.5) / 1.0;
+      drawContainerYardBg();
+      drawChar(920, 550, 1.4, CAST.GUARD, { t });
+      drawChar(580, 625, 2.08 + lp*0.1, CAST.BEARD_GOON, { t, walk: 1, emotion: 'angry', headTurn: 0.15 });
+      drawVignette(0.42);
+    }
+    // 56.5 - 58.5 (01:56.5-01:58.5): Massive Yellow Crane extending stabilizers (MAERSK container behind)
+    else if (t < 58.5) {
+      const lp = (t - 56.5) / 2.0;
+      const sky = ctx.createLinearGradient(0, 0, 0, 420);
+      sky.addColorStop(0, '#7fa6b8'); sky.addColorStop(1, '#d9e5e8');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, 420);
+      // MAERSK shipping container left
+      ctx.fillStyle = '#738594'; ctx.fillRect(0, 220, 520, 230);
+      ctx.fillStyle = '#20262e'; ctx.font = 'bold 78px sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText('MAERSK', 16, 365);
+      ctx.fillStyle = '#78736a'; ctx.fillRect(0, 450, W, 270);
+
+      // Crane rear body & wide horizontal stabilizer arms
+      const lift = easeInOut(lp) * 28;
+      ctx.fillStyle = '#404c54'; ctx.strokeStyle = '#181d21'; ctx.lineWidth = 5;
+      ctx.fillRect(140, 395 - lift, 1000, 46); ctx.strokeRect(140, 395 - lift, 1000, 46);
+      // Vertical outrigger legs
+      ctx.fillRect(140, 395 - lift, 34, 150 + lift); ctx.fillRect(1106, 395 - lift, 34, 150 + lift);
+      // Yellow upper crane cabin
+      ctx.fillStyle = '#d4a017'; ctx.fillRect(460, 150 - lift, 360, 245); ctx.strokeRect(460, 150 - lift, 360, 245);
+      // Giant crane tires lifting slightly off ground
+      [440, 840].forEach(tx => {
+        ctx.fillStyle = '#181a1f'; ctx.beginPath(); ctx.roundRect(tx-55, 415 - lift, 110, 140, 24); ctx.fill();
+      });
+      drawVignette(0.35);
+    }
+    // 58.5 - 60.0 (01:58.5-02:00.0): Yellow Crane Boom & Cables hoisting captive high in sky!
+    else {
+      const lp = (t - 58.5) / 1.5;
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#96c4c2'); sky.addColorStop(1, '#d8ece8');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+      // Massive diagonal yellow crane boom on left
+      ctx.save(); ctx.translate(-40, 760); ctx.rotate(-0.98);
+      ctx.fillStyle = '#d49d1a'; ctx.strokeStyle = '#5c4106'; ctx.lineWidth = 6;
+      ctx.fillRect(0, -65, 920, 130); ctx.strokeRect(0, -65, 920, 130);
+      ctx.restore();
+      // Vertical steel hoist cables
+      ctx.strokeStyle = '#1d2226'; ctx.lineWidth = 4;
+      [620, 646, 672, 698].forEach(cx => { ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke(); });
+      // Distant suspended captive swinging slightly in the sky
+      const sy = lerp(310, 245, lp);
+      const sx = 835 + Math.sin(t * 4) * 12;
+      ctx.strokeStyle = '#4a5559'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, sy); ctx.stroke();
+      ctx.fillStyle = '#5c6b70';
+      ctx.beginPath(); ctx.arc(sx, sy, 14, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(sx-12, sy+12, 24, 52, 8); ctx.fill();
+      drawVignette(0.28);
+    }
+
+    // Subtle cinematic letterbox bars
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, 28);
+    ctx.fillRect(0, H - 28, W, 28);
+  }
+
+  render(0);
+
+  let startTime = null, running = false;
+  function loop(now) {
+    if (!running) return;
+    if (!startTime) startTime = now;
+    const t = (now - startTime) / 1000;
+    if (t >= DURATION) {
+      render(DURATION - 0.01);
+      running = false;
+      playBtn.style.display = 'flex';
+      return;
+    }
+    render(t);
+    requestAnimationFrame(loop);
+  }
+
+  playBtn.addEventListener('click', () => {
+    playBtn.style.display = 'none';
+    if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+    startTime = null;
+    running = true;
+    requestAnimationFrame(loop);
+  });
+})();
+</script>
+</body>
+</html>

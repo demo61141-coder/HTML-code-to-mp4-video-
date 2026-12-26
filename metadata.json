@@ -1,0 +1,6 @@
+{
+  "name": "HTML2MP4 Studio",
+  "description": "Fast offline HTML/Canvas/WebGL animation to MP4 video studio with multi-file sequential stitching, background rendering, and automatic gallery save.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
